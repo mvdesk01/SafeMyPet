@@ -1,0 +1,97 @@
+name: pet_alert
+description: "A new Flutter project."
+# The following line prevents the package from being accidentally published to
+# pub.dev using `flutter pub publish`. This is preferred for private packages.
+publish_to: 'none' # Remove this line if you wish to publish to pub.dev
+
+version: 1.0.8+9
+
+environment:
+  sdk: ^3.8.1
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  cupertino_icons: ^1.0.8
+  smooth_page_indicator: ^2.0.1
+  lottie: ^3.3.2
+  fluttertoast: ^9.0.0
+  google_fonts: ^8.0.2
+  http: ^1.6.0
+  shared_preferences: ^2.2.2
+  image_picker: ^1.0.7
+  archive: ^4.0.9
+  country_state_city: ^0.1.6
+  provider: ^6.1.5+1
+  permission_handler: ^12.0.1
+  dio: ^5.9.0
+  logger: ^2.6.2
+  connectivity_plus: ^6.0.3
+  internet_connection_checker: ^3.0.1
+  flutter_image_compress: ^2.0.3
+  file_picker: ^10.3.7
+  flutter_pdfview: ^1.4.3
+  font_awesome_flutter: ^10.7.0
+  in_app_update: ^4.2.5
+  shimmer: ^3.0.0
+  path_provider: ^2.1.5
+  url_launcher: ^6.3.2
+  open_file: ^3.5.11
+  external_path: ^2.2.0
+  intl: 0.20.2
+  geolocator: ^14.0.2
+  geocoding: ^4.0.0
+  location: ^8.0.1
+  google_maps_flutter: ^2.9.0
+  firebase_core: 2.27.0
+  firebase_messaging: 14.7.10
+  mobile_scanner: ^7.2.0
+  flutter_local_notifications: ^19.5.0
+  flutter_animate: ^4.5.2
+  table_calendar: ^3.2.0
+#  rive: ^0.13.0
+
+
+dev_dependencies:
+  flutter_launcher_icons: ^0.14.4
+  flutter_test:
+    sdk: flutter
+
+  flutter_lints: ^6.0.0
+
+flutter_launcher_icons:
+  android: false
+  ios: true
+  image_path: "assets/SafeMyPet_iOS_Logo.png"
+
+flutter:
+
+    uses-material-design: true
+
+  # To add assets to your application, add an assets section, like this:
+    assets:
+     - assets/images2.png
+     - assets/petimage1.jpg
+     - assets/petimage3.png
+     - assets/animation/Calender.json
+     - assets/dogimage1.jpg
+     - assets/nobackgroundpet.png
+     - assets/petimage4.png
+     - assets/img1.png
+     - assets/clinic.png
+     - assets/clinic2.png
+     - assets/clinic3.png
+     - assets/maledoc.png
+     - assets/femaledoc.png
+     - assets/PetPholio(1).png
+#     - assets/logonewnew.png
+     - assets/logonew1.png
+     - assets/logo.png
+     - assets/appname.png
+     - assets/SafeMyPet_iOS_Logo.png
+     - assets/owner.png
+     - assets/img.png
+
+
+

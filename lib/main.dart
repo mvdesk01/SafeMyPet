@@ -15,6 +15,7 @@ import 'package:provider/provider.dart';
 import 'Screens/doctor_main_navigator.dart';
 import 'Screens/doctorbottomnavigation.dart';
 import 'Screens/main_navigator.dart';
+import 'core/service/notification_service.dart';
 import 'firebase_options.dart';
 import 'network_utils.dart';
 import 'theme_notifier.dart';
@@ -32,6 +33,8 @@ Future<void> main() async {
   await themeNotifier.loadFromPrefs();
 
   HttpOverrides.global = MyHttpOverrides();
+
+  await NotificationService.instance.initialize();
 
   await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,

@@ -8,6 +8,7 @@ import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:pet_alert/Screens/pet_reminder_screen.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shimmer/shimmer.dart';
@@ -612,6 +613,7 @@ class _OwnerProfileScreenState extends State<OwnerProfileScreen> {
       ),
     );
   }
+
   Widget _buildSettingsCard(
       Color cardColor,
       Color shadowColor,
@@ -678,6 +680,23 @@ class _OwnerProfileScreenState extends State<OwnerProfileScreen> {
                   onChanged: (value) {
                     Provider.of<ThemeNotifier>(context, listen: false)
                         .toggleTheme();
+                  },
+                ),
+
+                ListTile(
+                  leading: Icon(Icons.notifications_active, color: accent),
+                  title: Text(
+                    "Pet Care Reminders",
+                    style: TextStyle(color: primaryText),
+                  ),
+                  trailing: Icon(Icons.chevron_right, color: secondaryText),
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) =>  PetReminderScreen(),
+                      ),
+                    );
                   },
                 ),
 
@@ -837,23 +856,4 @@ class _OwnerProfileScreenState extends State<OwnerProfileScreen> {
     );
   }
 
-  Widget _buildExpandableInfoItem(IconData icon, String label, String value, Color labelColor, Color valueColor) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 8),
-      child: Row(
-        children: [
-          Icon(icon, size: 16, color: labelColor.withOpacity(0.7)),
-          const SizedBox(width: 12),
-          Text("$label: ", style: TextStyle(color: labelColor, fontSize: 13)),
-          Expanded(
-            child: Text(
-              value,
-              style: TextStyle(color: valueColor, fontWeight: FontWeight.w500, fontSize: 13),
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }

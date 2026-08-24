@@ -1,4 +1,3 @@
-
 import 'dart:io';
 import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
@@ -30,6 +29,10 @@ import '../service/pdf_viwer.dart';
 import '../session_manager.dart';
 import '../theme_notifier.dart';
 import 'main_navigator.dart';
+import 'dart:convert';
+import 'dart:typed_data';
+import 'package:http/http.dart' as http;
+
 ///
 class DoctorPetDetailsPage extends StatefulWidget {
   final Map<String, dynamic> pet;
@@ -45,7 +48,7 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
   String? existingVaccineHex;
 
   /// 🔒 HARDCODED FOR NOW
-  final String userType = "DOCTOR";// OWNER / DOCTOR
+  final String userType = "DOCTOR"; // OWNER / DOCTOR
 
   bool _isSubmitting = false;
   bool _loading = true;
@@ -56,7 +59,6 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
 
   bool _microchipChanged = false;
 
-
   int? _doctorId;
   String? _doctorName;
   String? _doctoremail;
@@ -64,14 +66,14 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
   bool _editedMicrochip = false;
   bool _editedVaccine = false;
 
-
   final _formKey = GlobalKey<FormState>();
 
   bool _manualMicrochipEntry = false; // user explicitly chose manual
   bool _isMicrochipScanned = false;
   final FocusNode _vaccNameFocus = FocusNode();
   final FocusNode _microchipFocus = FocusNode();
-// value came from scanner
+
+  // value came from scanner
 
   bool _loadingMedical = false;
   List<Map<String, dynamic>> medicalHistory = [];
@@ -96,14 +98,13 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
   List<Map<String, dynamic>> doctorList = [];
   List<Map<String, dynamic>> vaccineList = [];
 
-
   String? selectedSpecies;
   String? selectedBreed;
   String? selectedDoctor;
   String? selectedvaccine;
 
   // ---------------- MEDIA ----------------
-  Uint8List? petPhoto;
+  String? petPhotoUrl;
   File? pickedImage;
 
   String? pickedPdfName;
@@ -120,9 +121,7 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
 
   final FocusNode _microchipFocusNode = FocusNode();
 
-
   List<Map<String, dynamic>> vaccinationHistory = [];
-
 
   bool _addVaccination = false;
 
@@ -171,15 +170,13 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
     await _loadInitial();
     // 👈 now safe
   }
+
   // ---------------- INIT ----------------
   Future<void> _loadInitial() async {
-
     nameCtrl.text = widget.pet["PetName"]?.toString().toUpperCase() ?? "";
     genderCtrl.text = widget.pet["Gender"]?.toString().toUpperCase() ?? "";
     dobCtrl.text = widget.pet["DateOfBirth"] ?? "";
     colorCtrl.text = widget.pet["Color"]?.toString().toUpperCase() ?? "";
-
-
 
     final weightValue = widget.pet["Weight"];
 
@@ -188,8 +185,9 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
 
       if (parsed != null) {
         // remove .0 if integer
-        weightCtrl.text =
-        parsed % 1 == 0 ? parsed.toInt().toString() : parsed.toString();
+        weightCtrl.text = parsed % 1 == 0
+            ? parsed.toInt().toString()
+            : parsed.toString();
       } else {
         weightCtrl.text = "";
       }
@@ -209,24 +207,21 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
     vaccexpdateCtrl.text = widget.pet["VaccinationExpiryDate"] ?? "";
 
     // Check if PDF exists
-    existingVaccineHex =
-        widget.pet["Vaccination"]?.toString();
+    existingVaccineHex = widget.pet["Vaccination"]?.toString();
 
     hasExistingPdf =
-        existingVaccineHex != null &&
-            existingVaccineHex!.trim().isNotEmpty;
+        existingVaccineHex != null && existingVaccineHex!.trim().isNotEmpty;
 
     if ((widget.pet["Photo"] ?? "").toString().isNotEmpty) {
-      petPhoto = _hexToBytes(widget.pet["Photo"]);
+      petPhotoUrl = widget.pet["Photo"];
     }
 
     speciesList = await SpeciesService().getSpeciesList();
     doctorList = await DoctorService().getDoctorList();
 
-
     final sp = speciesList.firstWhere(
-          (e) =>
-      e["SpeciesName"].toString().toLowerCase() ==
+      (e) =>
+          e["SpeciesName"].toString().toLowerCase() ==
           widget.pet["SpeciesName"].toString().toLowerCase(),
       orElse: () => {},
     );
@@ -234,20 +229,22 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
     if (sp.isNotEmpty) {
       selectedSpecies = sp["SpeciesID"].toString();
       breedList = await BreedService().getBreeds(selectedSpecies!);
-      vaccineList = await VaccineListService().getVaccineList(int.parse(selectedSpecies.toString()));
-
+      vaccineList = await VaccineListService().getVaccineList(
+        int.parse(selectedSpecies.toString()),
+      );
     }
     final vl = vaccineList.firstWhere(
-            (e)=> e["VaccinationName"].toString().toLowerCase() ==
-        widget.pet["VaccinationName"].toString().toLowerCase(),
-      orElse: ()=> {},
+      (e) =>
+          e["VaccinationName"].toString().toLowerCase() ==
+          widget.pet["VaccinationName"].toString().toLowerCase(),
+      orElse: () => {},
     );
     if (vl.isNotEmpty) {
       selectedvaccine = vl["VaccinationCode"].toString();
     }
     final br = breedList.firstWhere(
-          (e) =>
-      e["BreedName"].toString().toLowerCase() ==
+      (e) =>
+          e["BreedName"].toString().toLowerCase() ==
           widget.pet["BreedName"].toString().toLowerCase(),
       orElse: () => {},
     );
@@ -255,10 +252,9 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
 
     if ((widget.pet["Microchip"] ?? "").toString().isNotEmpty &&
         (widget.pet["DoctorName"] ?? "").toString().isNotEmpty) {
-
       final doc = doctorList.firstWhere(
-            (e) =>
-        e["DoctorName"].toString().toLowerCase() ==
+        (e) =>
+            e["DoctorName"].toString().toLowerCase() ==
             widget.pet["DoctorName"].toString().toLowerCase(),
         orElse: () => {},
       );
@@ -267,13 +263,14 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
         selectedDoctor = doc["DoctorID"].toString();
       }
     }
-// ✅ No microchip yet → default to logged-in doctor
+    // ✅ No microchip yet → default to logged-in doctor
     else if (_doctorId != null) {
       selectedDoctor = _doctorId.toString();
     }
 
-    final vaccinations =
-    await PetVaccinationService().getPetVaccinations(widget.pet["PetID"]);
+    final vaccinations = await PetVaccinationService().getPetVaccinations(
+      widget.pet["PetID"],
+    );
 
     vaccinationHistory = vaccinations.map((v) {
       return {
@@ -286,7 +283,6 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
     }).toList();
 
     setState(() {});
-
   }
 
   Future<void> _loadDoctorAndOwners() async {
@@ -294,8 +290,9 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
       final email = await SessionManager.getLoggedUser();
       if (email == null) return;
 
-      final doctor =
-      await DoctorProfileService().getDoctorByEmail(email: email);
+      final doctor = await DoctorProfileService().getDoctorByEmail(
+        email: email,
+      );
       if (doctor == null) return;
 
       _doctorId = doctor["DoctorID"];
@@ -309,7 +306,6 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
       if (mounted) setState(() => _loading = false);
     }
   }
-
 
   Uint8List _hexToBytes(String hex) {
     hex = hex.replaceAll(" ", "");
@@ -389,6 +385,7 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
 
     Fluttertoast.showToast(msg: "File uploaded successfully");
   }
+
   String _detectFileExtensionFromHex(String hex) {
     if (hex.length < 8) return 'bin';
 
@@ -417,12 +414,14 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
       final bytes = Uint8List.fromList(
         List.generate(
           hex.length ~/ 2,
-              (i) => int.parse(hex.substring(i * 2, i * 2 + 2), radix: 16),
+          (i) => int.parse(hex.substring(i * 2, i * 2 + 2), radix: 16),
         ),
       );
 
       final dir = await getTemporaryDirectory();
-      final file = File("${dir.path}/vaccination_${DateTime.now().millisecondsSinceEpoch}.$ext");
+      final file = File(
+        "${dir.path}/vaccination_${DateTime.now().millisecondsSinceEpoch}.$ext",
+      );
 
       await file.writeAsBytes(bytes, flush: true);
       await OpenFile.open(file.path);
@@ -431,6 +430,7 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
       debugPrint("FILE ERROR: $e");
     }
   }
+
   // ---------------- DATE PICKERS ----------------
 
   Future<void> _selectMicrochipDate(BuildContext context) async {
@@ -445,7 +445,7 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
 
     if (picked != null) {
       microchipDateCtrl.text =
-      "${picked.day.toString().padLeft(2, '0')}/"
+          "${picked.day.toString().padLeft(2, '0')}/"
           "${picked.month.toString().padLeft(2, '0')}/"
           "${picked.year}";
 
@@ -468,7 +468,6 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
     );
   }
 
-
   Widget _shimmerProfileImage() {
     return Shimmer.fromColors(
       baseColor: Colors.grey.shade300,
@@ -483,7 +482,6 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
       ),
     );
   }
-
 
   Widget _shimmerExpansionTile() {
     return Shimmer.fromColors(
@@ -527,11 +525,10 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
     );
   }
 
-
   Future<void> _selectVaccinationDate(
-      BuildContext context,
-      TextEditingController controller,
-      ) async {
+    BuildContext context,
+    TextEditingController controller,
+  ) async {
     final DateTime? picked = await showDatePicker(
       context: context,
       initialDate: DateTime.now(),
@@ -541,7 +538,7 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
 
     if (picked != null) {
       controller.text =
-      "${picked.day.toString().padLeft(2, '0')}/"
+          "${picked.day.toString().padLeft(2, '0')}/"
           "${picked.month.toString().padLeft(2, '0')}/"
           "${picked.year}";
       setState(() {});
@@ -568,25 +565,22 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
   //   }
   // }
   Future<void> _selectVaccinationExpiryDate(
-      BuildContext context,
-      TextEditingController expiryController,
-      ) async {
-
+    BuildContext context,
+    TextEditingController expiryController,
+  ) async {
     // 🚫 Vaccination date not selected
     if (_newVaccDateCtrl.text.isEmpty) {
-      Fluttertoast.showToast(
-        msg: "Please select vaccination date first",
-      );
+      Fluttertoast.showToast(msg: "Please select vaccination date first");
       return;
     }
 
     // 📅 Parse vaccination date (dd/MM/yyyy)
-    final DateTime vaccDate = DateFormat("dd/MM/yyyy")
-        .parse(_newVaccDateCtrl.text);
+    final DateTime vaccDate = DateFormat(
+      "dd/MM/yyyy",
+    ).parse(_newVaccDateCtrl.text);
 
     // ✅ Expiry must be AFTER vaccination date
-    final DateTime firstAllowedDate =
-    vaccDate.add(const Duration(days: 1));
+    final DateTime firstAllowedDate = vaccDate.add(const Duration(days: 1));
 
     final DateTime? picked = await showDatePicker(
       context: context,
@@ -597,14 +591,12 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
 
     if (picked != null) {
       expiryController.text =
-      "${picked.day.toString().padLeft(2, '0')}/"
+          "${picked.day.toString().padLeft(2, '0')}/"
           "${picked.month.toString().padLeft(2, '0')}/"
           "${picked.year}";
       setState(() {});
     }
   }
-
-
 
   String _todayFormatted() {
     final now = DateTime.now();
@@ -613,16 +605,15 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
         "${now.year}";
   }
 
-
   // ---------------- UI FIELD ----------------
   Widget _field(
-      String label,
-      TextEditingController controller,
-      bool editable, {
-        VoidCallback? onTap,
-        bool showDatePicker = false,
-        BuildContext? pickerContext,
-      }) {
+    String label,
+    TextEditingController controller,
+    bool editable, {
+    VoidCallback? onTap,
+    bool showDatePicker = false,
+    BuildContext? pickerContext,
+  }) {
     final isDark = Provider.of<ThemeNotifier>(context).isDark;
 
     return Padding(
@@ -632,17 +623,19 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
         readOnly: !editable || showDatePicker,
         onTap: editable && showDatePicker
             ? () {
-          final l = label.toLowerCase();
+                final l = label.toLowerCase();
 
-          if (label.toLowerCase().contains("microchip date")) {
-            _selectMicrochipDate(pickerContext ?? context);
-          } else if (l.contains("vaccination date")) {
-            _selectVaccinationDate(pickerContext ?? context, controller);
-          }
-          else if (l.contains("expiry")) {
-            _selectVaccinationExpiryDate(pickerContext ?? context, controller);
-          }
-        }
+                if (label.toLowerCase().contains("microchip date")) {
+                  _selectMicrochipDate(pickerContext ?? context);
+                } else if (l.contains("vaccination date")) {
+                  _selectVaccinationDate(pickerContext ?? context, controller);
+                } else if (l.contains("expiry")) {
+                  _selectVaccinationExpiryDate(
+                    pickerContext ?? context,
+                    controller,
+                  );
+                }
+              }
             : onTap,
         inputFormatters: [UpperCaseTextFormatter()],
         style: TextStyle(
@@ -662,7 +655,9 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
             letterSpacing: 0.5,
           ),
           filled: true,
-          fillColor: isDark ? Color(0xFF1E293B).withOpacity(0.8) : Colors.white.withOpacity(0.9),
+          fillColor: isDark
+              ? Color(0xFF1E293B).withOpacity(0.8)
+              : Colors.white.withOpacity(0.9),
           border: OutlineInputBorder(
             borderRadius: BorderRadius.circular(12),
             borderSide: BorderSide(
@@ -679,16 +674,15 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
           ),
           focusedBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(12),
-            borderSide: BorderSide(
-              color: Colors.blue,
-              width: 2,
-            ),
+            borderSide: BorderSide(color: Colors.blue, width: 2),
           ),
           contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           suffixIcon: showDatePicker
-              ? Icon(Icons.calendar_today,
-              color: editable ? Colors.blue : Colors.grey,
-              size: 20)
+              ? Icon(
+                  Icons.calendar_today,
+                  color: editable ? Colors.blue : Colors.grey,
+                  size: 20,
+                )
               : null,
         ),
       ),
@@ -696,15 +690,15 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
   }
 
   Widget _dropdown(
-      String label,
-      String? value,
-      List<Map<String, dynamic>> list,
-      String idKey,
-      String nameKey,
-      bool editable,
-      Function(String?) onChanged,
-      {bool makeGreyWhenDisabled = false}
-      ) {
+    String label,
+    String? value,
+    List<Map<String, dynamic>> list,
+    String idKey,
+    String nameKey,
+    bool editable,
+    Function(String?) onChanged, {
+    bool makeGreyWhenDisabled = false,
+  }) {
     final isDark = Provider.of<ThemeNotifier>(context).isDark;
     final bool isDisabled = !editable && makeGreyWhenDisabled;
 
@@ -714,7 +708,9 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
         value: value,
         onChanged: editable ? onChanged : null,
         style: TextStyle(
-          color: isDisabled ? Colors.grey : (isDark ? Colors.white : Colors.black),
+          color: isDisabled
+              ? Colors.grey
+              : (isDark ? Colors.white : Colors.black),
           fontWeight: FontWeight.w600,
           fontFamily: 'Roboto',
           fontSize: 15,
@@ -723,7 +719,9 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
         dropdownColor: isDark ? Color(0xFF1E293B) : Colors.white,
         icon: Icon(
           Icons.arrow_drop_down,
-          color: isDisabled ? Colors.grey : (isDark ? Colors.white70 : Colors.black54),
+          color: isDisabled
+              ? Colors.grey
+              : (isDark ? Colors.white70 : Colors.black54),
         ),
         items: list.map((e) {
           return DropdownMenuItem<String>(
@@ -741,7 +739,9 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
         decoration: InputDecoration(
           labelText: label,
           labelStyle: TextStyle(
-            color: isDisabled ? Colors.grey : (isDark ? Colors.white70 : Colors.black87),
+            color: isDisabled
+                ? Colors.grey
+                : (isDark ? Colors.white70 : Colors.black87),
             fontWeight: FontWeight.w600,
             fontFamily: 'Roboto',
             fontSize: 14,
@@ -749,8 +749,12 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
           ),
           filled: true,
           fillColor: isDisabled
-              ? (isDark ? Colors.grey.shade800.withOpacity(0.6) : Colors.grey.shade200.withOpacity(0.8))
-              : (isDark ? Color(0xFF1E293B).withOpacity(0.8) : Colors.white.withOpacity(0.9)),
+              ? (isDark
+                    ? Colors.grey.shade800.withOpacity(0.6)
+                    : Colors.grey.shade200.withOpacity(0.8))
+              : (isDark
+                    ? Color(0xFF1E293B).withOpacity(0.8)
+                    : Colors.white.withOpacity(0.9)),
           border: OutlineInputBorder(
             borderRadius: BorderRadius.circular(12),
             borderSide: BorderSide(
@@ -771,10 +775,7 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
           ),
           disabledBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(12),
-            borderSide: BorderSide(
-              color: Colors.grey,
-              width: 1.5,
-            ),
+            borderSide: BorderSide(color: Colors.grey, width: 1.5),
           ),
           contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         ),
@@ -828,8 +829,8 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
               alignment: Alignment.centerRight,
               child: TextButton.icon(
                 onPressed: () {
-                setState(() {
-                // 🔒 Backup original values
+                  setState(() {
+                    // 🔒 Backup original values
                     _backupMicrochip = microchipCtrl.text;
                     _backupMicrochipDate = microchipDateCtrl.text;
                     _backupDoctorId = selectedDoctor;
@@ -842,22 +843,24 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
 
                     // Default date → today (only if empty)
                     if (microchipDateCtrl.text.isEmpty) {
-                    microchipDateCtrl.text = _todayFormatted();
+                      microchipDateCtrl.text = _todayFormatted();
                     }
-// ✅ Doctor selection logic
-// If microchip already exists → keep original doctor
-// If no previous doctor → default to logged-in doctor
-                  if ((microchipCtrl.text.isEmpty || _backupDoctorId == null) && _doctorId != null) {
-                    selectedDoctor = _doctorId.toString();
-                  } else {
-                    selectedDoctor = _backupDoctorId;
-                  }
+                    // ✅ Doctor selection logic
+                    // If microchip already exists → keep original doctor
+                    // If no previous doctor → default to logged-in doctor
+                    if ((microchipCtrl.text.isEmpty ||
+                            _backupDoctorId == null) &&
+                        _doctorId != null) {
+                      selectedDoctor = _doctorId.toString();
+                    } else {
+                      selectedDoctor = _backupDoctorId;
+                    }
 
                     // Default doctor → logged-in doctor
-                //     if (_doctorId != null) {
-                //     selectedDoctor = _doctorId.toString();
-                // }
-                });
+                    //     if (_doctorId != null) {
+                    //     selectedDoctor = _doctorId.toString();
+                    // }
+                  });
                 },
 
                 icon: const Icon(Icons.edit, color: Colors.blue),
@@ -876,19 +879,17 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
   void _checkMicrochipChanged() {
     final changed =
         microchipCtrl.text != (_backupMicrochip ?? "") ||
-            microchipDateCtrl.text != (_backupMicrochipDate ?? "") ||
-            selectedDoctor != _backupDoctorId;
+        microchipDateCtrl.text != (_backupMicrochipDate ?? "") ||
+        selectedDoctor != _backupDoctorId;
 
     setState(() {
       _microchipChanged = changed;
     });
   }
 
-
   Widget _microchipEditSection(bool isDark) {
     return Column(
       children: [
-
         TextFormField(
           controller: microchipCtrl,
           focusNode: _microchipFocusNode,
@@ -906,16 +907,15 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
               _isMicrochipScanned = true;
             }
           },
-          decoration:  InputDecoration(
+          decoration: InputDecoration(
             labelText: "MICROCHIP NUMBER",
             filled: true,
-                suffixIcon: IconButton(
-                  icon: const Icon(Icons.qr_code_scanner),
-                  onPressed: _scanMicrochipBarcode,
-                ),
+            suffixIcon: IconButton(
+              icon: const Icon(Icons.qr_code_scanner),
+              onPressed: _scanMicrochipBarcode,
+            ),
           ),
         ),
-
 
         const SizedBox(height: 12),
 
@@ -934,9 +934,7 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
                 FocusScope.of(context).requestFocus(_microchipFocusNode);
               });
             },
-            child: const Text("Enter manually",style: TextStyle(
-              fontSize: 18
-            ),),
+            child: const Text("Enter manually", style: TextStyle(fontSize: 18)),
           ),
         ),
 
@@ -951,7 +949,6 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
             labelText: "MICROCHIP DATE",
             suffixIcon: Icon(Icons.calendar_today),
           ),
-
         ),
 
         const SizedBox(height: 12),
@@ -964,14 +961,13 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
           "DoctorID",
           "DoctorName",
           true,
-              // (v) => setState(() => selectedDoctor = v),
-                (v) {
-              setState(() {
-                selectedDoctor = v;
-                _checkMicrochipChanged();
-              });
-            }
-
+          // (v) => setState(() => selectedDoctor = v),
+          (v) {
+            setState(() {
+              selectedDoctor = v;
+              _checkMicrochipChanged();
+            });
+          },
         ),
 
         const SizedBox(height: 20),
@@ -980,7 +976,7 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
         Row(
           children: [
             Expanded(
-              child:OutlinedButton(
+              child: OutlinedButton(
                 onPressed: () {
                   setState(() {
                     microchipCtrl.text = _backupMicrochip ?? "";
@@ -1008,8 +1004,32 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
             const SizedBox(width: 12),
             Expanded(
               child: ElevatedButton(
-                onPressed: _microchipChanged ? _saveMicrochipChanges : null,
-                child: const Text("SAVE"),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.green,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+
+                onPressed: (_microchipChanged && !_isSubmitting)
+                    ? _saveMicrochipChanges
+                    : null,
+
+                child: _isSubmitting
+                    ? const SizedBox(
+                        height: 20,
+                        width: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Text(
+                        "SAVE",
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
               ),
 
               // ElevatedButton(
@@ -1023,9 +1043,32 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
     );
   }
 
+  Future<String?> imageUrlToHex(String imageUrl) async {
+    try {
+      // Download image bytes
+      final response = await http.get(Uri.parse(imageUrl));
+
+      if (response.statusCode == 200) {
+        Uint8List bytes = response.bodyBytes;
+
+        // Convert bytes → HEX
+        final hex = bytes
+            .map((b) => b.toRadixString(16).padLeft(2, '0'))
+            .join();
+
+        return hex;
+      }
+
+      return null;
+    } catch (e) {
+      print("Image URL to HEX Error: $e");
+      return null;
+    }
+  }
+
   Future<void> _saveMicrochipChanges() async {
-    if (microchipCtrl.text.length != 10) {
-      Fluttertoast.showToast(msg: "Microchip must be 10 digits");
+    if (microchipCtrl.text.length != 15) {
+      Fluttertoast.showToast(msg: "Microchip must be 15 digits");
       return;
     }
 
@@ -1039,6 +1082,24 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
       return;
     }
 
+    setState(() {
+      _isSubmitting = true;
+    });
+
+    String? finalPhotoHex;
+
+    if (pickedImage != null) {
+      // NEW IMAGE
+      final bytes = await pickedImage!.readAsBytes();
+
+      finalPhotoHex = bytes
+          .map((b) => b.toRadixString(16).padLeft(2, '0'))
+          .join();
+    } else {
+      // OLD IMAGE URL -> HEX
+      finalPhotoHex = await imageUrlToHex(widget.pet["Photo"]) ?? "";
+    }
+
     try {
       await PetdetailsUpdate().updatepetdetails(
         petid: widget.pet["PetID"],
@@ -1049,15 +1110,13 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
         gender: widget.pet["Gender"],
         dob: widget.pet["DateOfBirth"],
         color: widget.pet["Color"],
-        photo: widget.pet["Photo"],
+        photo: finalPhotoHex,
         microchip: microchipCtrl.text,
         microchipdate: microchipDateCtrl.text,
         doctorID: int.parse(selectedDoctor!),
         status: "Y",
         flag: "M",
-        weight: double.tryParse(
-            widget.pet["Weight"]?.toString() ?? "0"
-        ) ?? 0,
+        weight: double.tryParse(widget.pet["Weight"]?.toString() ?? "0") ?? 0,
       );
 
       Fluttertoast.showToast(msg: "Microchip updated");
@@ -1069,24 +1128,25 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
         _backupDoctorId = null;
 
         _microchipChanged = false;
-      });
-      setState(() {
+
         widget.pet["Microchip"] = microchipCtrl.text;
         widget.pet["MicrochipDate"] = microchipDateCtrl.text;
 
         final doc = doctorList.firstWhere(
-              (e) => e["DoctorID"].toString() == selectedDoctor,
+          (e) => e["DoctorID"].toString() == selectedDoctor,
           orElse: () => {},
         );
+
         widget.pet["DoctorName"] = doc["DoctorName"];
-      });
-
-
-      setState(() {
-        _editMicrochip = false;
       });
     } catch (e) {
       Fluttertoast.showToast(msg: "Failed to update microchip");
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSubmitting = false;
+        });
+      }
     }
   }
 
@@ -1112,7 +1172,9 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
           Container(
             padding: EdgeInsets.symmetric(horizontal: 16, vertical: 16),
             decoration: BoxDecoration(
-              color: isDark ? Color(0xFF1E293B).withOpacity(0.8) : Colors.white.withOpacity(0.9),
+              color: isDark
+                  ? Color(0xFF1E293B).withOpacity(0.8)
+                  : Colors.white.withOpacity(0.9),
               borderRadius: BorderRadius.circular(12),
               border: Border.all(
                 color: isDark ? Colors.white24 : Colors.grey.shade300,
@@ -1124,7 +1186,9 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
                 Icon(
                   fileType == 'pdf'
                       ? Icons.picture_as_pdf
-                      : (fileType == 'jpg' || fileType == 'png' || fileType == 'jpeg')
+                      : (fileType == 'jpg' ||
+                            fileType == 'png' ||
+                            fileType == 'jpeg')
                       ? Icons.image
                       : Icons.insert_drive_file,
                   color: hasPdf
@@ -1164,7 +1228,9 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
                           fileType.toUpperCase(),
                           style: TextStyle(
                             fontSize: 11,
-                            color: isDark ? Colors.white60 : Colors.grey.shade600,
+                            color: isDark
+                                ? Colors.white60
+                                : Colors.grey.shade600,
                           ),
                         ),
                     ],
@@ -1203,6 +1269,7 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
       ),
     );
   }
+
   // ---------------- PROFILE IMAGE WIDGET ----------------
   Widget _buildProfileImage() {
     final isDark = Provider.of<ThemeNotifier>(context).isDark;
@@ -1228,38 +1295,51 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
             ],
           ),
           child: ClipOval(
-            child: petPhoto != null
-                ? Image.memory(
-              petPhoto!,
-              fit: BoxFit.cover,
-              width: 170,
-              height: 170,
-            )
+            child: (petPhotoUrl ?? "").isNotEmpty
+                ? Image.network(
+                    petPhotoUrl!,
+                    fit: BoxFit.cover,
+                    width: 170,
+                    height: 170,
+                    errorBuilder: (_, __, ___) {
+                      return Container(
+                        color: isDark
+                            ? Colors.grey.shade800
+                            : Colors.grey.shade200,
+                        child: Icon(
+                          Icons.pets,
+                          size: 70,
+                          color: isDark
+                              ? Colors.grey.shade400
+                              : Colors.grey.shade500,
+                        ),
+                      );
+                    },
+                  )
                 : Container(
-              color: isDark ? Colors.grey.shade800 : Colors.grey.shade200,
-              child: Icon(
-                Icons.pets,
-                size: 70,
-                color: isDark ? Colors.grey.shade400 : Colors.grey.shade500,
-              ),
-            ),
+                    color: isDark ? Colors.grey.shade800 : Colors.grey.shade200,
+                    child: Icon(
+                      Icons.pets,
+                      size: 70,
+                      color: isDark
+                          ? Colors.grey.shade400
+                          : Colors.grey.shade500,
+                    ),
+                  ),
           ),
         ),
-
       ],
     );
   }
 
   Future<void> _scanMicrochipBarcode() async {
-    if (!canEditDoctor ) return;
+    if (!canEditDoctor) return;
 
     Fluttertoast.showToast(msg: "Opening barcode scanner");
 
     final String? scannedValue = await Navigator.push<String>(
       context,
-      MaterialPageRoute(
-        builder: (_) => const MicrochipScannerScreen(),
-      ),
+      MaterialPageRoute(builder: (_) => const MicrochipScannerScreen()),
     );
 
     // 🚫 user cancelled
@@ -1271,10 +1351,9 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
     // ✅ ALLOW ONLY 15 DIGITS
     final cleaned = scannedValue.replaceAll(RegExp(r'[^a-zA-Z0-9]'), '');
 
-
-    if (cleaned.length != 10) {
+    if (cleaned.length != 15) {
       Fluttertoast.showToast(
-        msg: "Invalid microchip ID. Must be 10 digits.",
+        msg: "Invalid microchip ID. Must be 15 digits.",
         gravity: ToastGravity.BOTTOM,
       );
       return;
@@ -1293,9 +1372,7 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
     );
   }
 
-
   // ---------------- BUILD ----------------
-
 
   @override
   Widget build(BuildContext context) {
@@ -1352,12 +1429,16 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
                   child: Column(
                     children: [
                       _field("PET NAME", nameCtrl, false),
-                      _field("SPECIES",
-                          TextEditingController(text: widget.pet["SpeciesName"]),
-                          false),
-                      _field("BREED",
-                          TextEditingController(text: widget.pet["BreedName"]),
-                          false),
+                      _field(
+                        "SPECIES",
+                        TextEditingController(text: widget.pet["SpeciesName"]),
+                        false,
+                      ),
+                      _field(
+                        "BREED",
+                        TextEditingController(text: widget.pet["BreedName"]),
+                        false,
+                      ),
                       _field("GENDER", genderCtrl, false),
                       _field("DATE OF BIRTH", dobCtrl, false),
                       _field("WEIGHT(in kg)", weightCtrl, false),
@@ -1416,6 +1497,7 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
                 //   ),
                 // ),
                 _microchipExpansionTile(isDark),
+
                 // ================= VACCINATION DETAILS =================
                 // Container(
                 //   margin: const EdgeInsets.only(bottom: 30),
@@ -1443,10 +1525,9 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
                 //     ],
                 //   ),
                 // ),
-
                 _vaccinationExpansionTile(isDark),
                 _insuranceExpansionTile(isDark),
-                _medicalHistoryExpansionTile(isDark)
+                _medicalHistoryExpansionTile(isDark),
               ],
             ),
           ),
@@ -1454,7 +1535,8 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
       ),
     );
   }
-///vaccination tile
+
+  ///vaccination tile
   ///
   Widget _vaccinationExpansionTile(bool isDark) {
     return Container(
@@ -1486,8 +1568,7 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
             ),
 
           // 🔹 Existing vaccinations
-          for (final v in vaccinationHistory)
-            _vaccinationCard(v, isDark),
+          for (final v in vaccinationHistory) _vaccinationCard(v, isDark),
 
           const SizedBox(height: 12),
 
@@ -1522,57 +1603,62 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
     final ext = hasFile ? _detectFileExtensionFromHex(hex!) : null;
 
     return Container(
-        margin: const EdgeInsets.only(bottom: 12),
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: isDark
-              ? const Color(0xFF1E293B).withOpacity(0.8)
-              : Colors.white.withOpacity(0.9),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: isDark ? Colors.white24 : Colors.grey.shade300,
-          ),
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: isDark
+            ? const Color(0xFF1E293B).withOpacity(0.8)
+            : Colors.white.withOpacity(0.9),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: isDark ? Colors.white24 : Colors.grey.shade300,
         ),
-        child: Column(
-          children: [
-            _infoRow("Vaccine", v["VaccinationName"], isDark),
-            _infoRow("Date", v["VaccinationDate"], isDark),
-            _infoRow("Expiry", v["VaccinationExpiryDate"], isDark),
-            _infoRow("Doctor", "DR. ${v["VaccinatedBy"]}", isDark),
+      ),
+      child: Column(
+        children: [
+          _infoRow("Vaccine", v["VaccinationName"], isDark),
+          _infoRow("Date", v["VaccinationDate"], isDark),
+          _infoRow("Expiry", v["VaccinationExpiryDate"], isDark),
+          _infoRow("Doctor", "DR. ${v["VaccinatedBy"]}", isDark),
 
-            const SizedBox(height: 8),
+          const SizedBox(height: 8),
 
-            if (hasFile)
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton.icon(
-                  icon: Icon(
-                    ext == 'pdf' ? Icons.picture_as_pdf : Icons.image,
-                    color: ext == 'pdf' ? Colors.red : Colors.blue,
-                  ),
-                  label: Text(ext == 'pdf' ? "VIEW PDF" : "VIEW IMAGE"),
-                  onPressed: () async {
-                    try {
-                      final bytes = Uint8List.fromList(
-                        List.generate(
-                          hex.length ~/ 2,
-                              (i) => int.parse(hex.substring(i * 2, i * 2 + 2), radix: 16),
-                        ),
-                      );
-
-                      final dir = await getTemporaryDirectory();
-                      final file = File("${dir.path}/vaccination_${DateTime.now().millisecondsSinceEpoch}.$ext");
-
-                      await file.writeAsBytes(bytes, flush: true);
-                      await OpenFile.open(file.path);
-                    } catch (e) {
-                      Fluttertoast.showToast(msg: "Unable to open file");
-                    }
-                  },
+          if (hasFile)
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                icon: Icon(
+                  ext == 'pdf' ? Icons.picture_as_pdf : Icons.image,
+                  color: ext == 'pdf' ? Colors.red : Colors.blue,
                 ),
+                label: Text(ext == 'pdf' ? "VIEW PDF" : "VIEW IMAGE"),
+                onPressed: () async {
+                  try {
+                    final bytes = Uint8List.fromList(
+                      List.generate(
+                        hex.length ~/ 2,
+                        (i) => int.parse(
+                          hex.substring(i * 2, i * 2 + 2),
+                          radix: 16,
+                        ),
+                      ),
+                    );
+
+                    final dir = await getTemporaryDirectory();
+                    final file = File(
+                      "${dir.path}/vaccination_${DateTime.now().millisecondsSinceEpoch}.$ext",
+                    );
+
+                    await file.writeAsBytes(bytes, flush: true);
+                    await OpenFile.open(file.path);
+                  } catch (e) {
+                    Fluttertoast.showToast(msg: "Unable to open file");
+                  }
+                },
               ),
-          ],
-        )
+            ),
+        ],
+      ),
     );
   }
 
@@ -1587,8 +1673,8 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
     hasExistingPdf = false;
   }
 
-  Widget _addVaccinationForm(bool isDark)
-  {
+  Widget _addVaccinationForm(bool isDark) {
+    //
     return Column(
       children: [
         _dropdown(
@@ -1598,7 +1684,7 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
           "VaccinationCode",
           "VaccinationName",
           true,
-              (v) => setState(() => _newSelectedVaccine = v),
+          (v) => setState(() => _newSelectedVaccine = v),
         ),
 
         _field(
@@ -1624,7 +1710,7 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
           "DoctorID",
           "DoctorName",
           true,
-              (v) => setState(() => _newSelectedDoctor = v),
+          (v) => setState(() => _newSelectedDoctor = v),
         ),
 
         _pdfField(), // reuse existing picker
@@ -1647,8 +1733,30 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
             const SizedBox(width: 12),
             Expanded(
               child: ElevatedButton(
-                onPressed: _saveNewVaccination,
-                child: const Text("SAVE"),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.green,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+
+                onPressed: _isSubmitting ? null : _saveNewVaccination,
+
+                child: _isSubmitting
+                    ? const SizedBox(
+                        height: 20,
+                        width: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Text(
+                        "SAVE",
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
               ),
             ),
           ],
@@ -1656,15 +1764,26 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
       ],
     );
   }
+
   Future<void> _saveNewVaccination() async {
+    setState(() {
+      _isSubmitting = true;
+    });
+
     if (_newSelectedVaccine == null ||
         _newVaccDateCtrl.text.isEmpty ||
         _newVaccExpiryCtrl.text.isEmpty ||
         _newSelectedDoctor == null ||
         pdfHex == null) {
       Fluttertoast.showToast(msg: "Please complete all fields");
+
+      setState(() {
+        _isSubmitting = false;
+      });
+
       return;
     }
+
     try {
       final response = await Vaccinationregistration().vaccinedocument(
         petid: widget.pet["PetID"],
@@ -1678,10 +1797,10 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
         flag: "V",
       );
 
-      final message =
-          response["OutPutResult"]?.toString().trim() ?? "";
+      final message = response["OutPutResult"]?.toString().trim() ?? "";
 
       logger.i("Vaccination API message: $message");
+
       final msg = message.toLowerCase();
 
       if (msg.contains("vaccination date") && msg.contains("previous")) {
@@ -1689,69 +1808,45 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
         return;
       }
 
-      // 🚫 DUPLICATE CASE
       if (message.toLowerCase().contains("already exists")) {
         Fluttertoast.showToast(msg: message);
-        return; // ⛔ STOP HERE
+        return;
       }
 
-      // ✅ SUCCESS CASE
       setState(() {
         vaccinationHistory.add({
-          "VaccinationName": vaccineList
-              .firstWhere(
-                (e) =>
-            e["VaccinationCode"].toString() ==
-                _newSelectedVaccine,
+          "VaccinationName": vaccineList.firstWhere(
+            (e) => e["VaccinationCode"].toString() == _newSelectedVaccine,
           )["VaccinationName"],
+
           "VaccinationDate": _newVaccDateCtrl.text,
+
           "VaccinationExpiryDate": _newVaccExpiryCtrl.text,
-          "VaccinatedBy": doctorList
-              .firstWhere(
-                (e) =>
-            e["DoctorID"].toString() ==
-                _newSelectedDoctor,
+
+          "VaccinatedBy": doctorList.firstWhere(
+            (e) => e["DoctorID"].toString() == _newSelectedDoctor,
           )["DoctorName"],
+
           "PdfHex": pdfHex,
         });
 
         _resetNewVaccinationForm();
+
         _addVaccination = false;
       });
 
-      Fluttertoast.showToast(msg: message.isEmpty ? "Vaccination added" : message);
+      Fluttertoast.showToast(
+        msg: message.isEmpty ? "Vaccination added" : message,
+      );
     } catch (e) {
       Fluttertoast.showToast(msg: "Failed to save vaccination");
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSubmitting = false;
+        });
+      }
     }
-
-    // await Vaccinationregistration().vaccinedocument(
-    //   petid: widget.pet["PetID"],
-    //   ownerid: widget.pet["OwnerID"],
-    //   petname: widget.pet["PetName"],
-    //   vaccinationPhotoHex: pdfHex!,
-    //   vaccinationdate: _newVaccDateCtrl.text,
-    //   VaccinationExpiryDate: _newVaccExpiryCtrl.text,
-    //   vaccinationId: int.parse(_newSelectedVaccine!),
-    //   VaccinationBy: int.parse(_newSelectedDoctor!),
-    //   flag: "V",
-    // );
-    //
-    //
-    // setState(() {
-    //   vaccinationHistory.add({
-    //     "VaccinationName": vaccineList
-    //         .firstWhere((e) => e["VaccinationCode"].toString() == _newSelectedVaccine)["VaccinationName"],
-    //     "VaccinationDate": _newVaccDateCtrl.text,
-    //     "VaccinationExpiryDate": _newVaccExpiryCtrl.text,
-    //     "VaccinatedBy": doctorList
-    //         .firstWhere((e) => e["DoctorID"].toString() == _newSelectedDoctor)["DoctorName"],
-    //     "PdfHex": pdfHex,
-    //   });
-    //   _resetNewVaccinationForm();
-    //   _addVaccination = false;
-    // });
-    //
-    // Fluttertoast.showToast(msg: "Vaccination added");
   }
 
   Widget _vaccineFileSection(bool isDark) {
@@ -1764,17 +1859,19 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
     // final String vaccDate =
     // (vaccDateCtrl.text.isNotEmpty) ? vaccDateCtrl.text : "N/A";
 
-    final String vaccineName =
-    vaccNameCtrl.text.isNotEmpty ? vaccNameCtrl.text : "N/A";
+    final String vaccineName = vaccNameCtrl.text.isNotEmpty
+        ? vaccNameCtrl.text
+        : "N/A";
 
-    final String vaccineDate =
-    vaccDateCtrl.text.isNotEmpty ? vaccDateCtrl.text : "N/A";
+    final String vaccineDate = vaccDateCtrl.text.isNotEmpty
+        ? vaccDateCtrl.text
+        : "N/A";
 
-    final String vaccineExpiry =
-    vaccexpdateCtrl.text.isNotEmpty ? vaccexpdateCtrl.text : "N/A";
+    final String vaccineExpiry = vaccexpdateCtrl.text.isNotEmpty
+        ? vaccexpdateCtrl.text
+        : "N/A";
 
-    final String vaccinatedBy =
-    widget.pet["DoctorName"] != null
+    final String vaccinatedBy = widget.pet["DoctorName"] != null
         ? "DR. ${widget.pet["DoctorName"]}"
         : "N/A";
 
@@ -1848,17 +1945,20 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
       ],
     );
   }
+
   Future<void> _openPdfFromHex(String hex) async {
     try {
       final bytes = Uint8List.fromList(
         List.generate(
           hex.length ~/ 2,
-              (i) => int.parse(hex.substring(i * 2, i * 2 + 2), radix: 16),
+          (i) => int.parse(hex.substring(i * 2, i * 2 + 2), radix: 16),
         ),
       );
 
       final dir = await getTemporaryDirectory();
-      final file = File("${dir.path}/vaccination_${DateTime.now().millisecondsSinceEpoch}.pdf");
+      final file = File(
+        "${dir.path}/vaccination_${DateTime.now().millisecondsSinceEpoch}.pdf",
+      );
 
       await file.writeAsBytes(bytes, flush: true);
 
@@ -1869,18 +1969,15 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
     }
   }
 
-
   Future<void> _loadInsuranceData() async {
     setState(() {
       _loadingInsurance = true;
     });
 
     try {
-      insuranceMasterList =
-      await InsuranceService().getInsuranceList();
+      insuranceMasterList = await InsuranceService().getInsuranceList();
 
-      final list =
-      await PetInsuranceInfoService().getPetInsuranceInfo(
+      final list = await PetInsuranceInfoService().getPetInsuranceInfo(
         petId: widget.pet["PetID"],
       );
 
@@ -1937,13 +2034,13 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
               ),
             ),
 
-          for (final ins in insuranceHistory)
-            _insuranceCard(ins, isDark),
+          for (final ins in insuranceHistory) _insuranceCard(ins, isDark),
         ],
       ),
     );
   }
-/*
+
+  /*
   Widget _insuranceCard(Map<String, dynamic> ins, bool isDark) {
     final String? hex = ins["Insurance"]?.toString();
 
@@ -2012,15 +2109,13 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
                   ext == 'pdf' ? Icons.picture_as_pdf : Icons.image,
                   color: ext == 'pdf' ? Colors.red : Colors.blue,
                 ),
-                label: Text(
-                  ext == 'pdf' ? "VIEW PDF" : "VIEW IMAGE",
-                ),
+                label: Text(ext == 'pdf' ? "VIEW PDF" : "VIEW IMAGE"),
                 onPressed: () async {
                   try {
                     final bytes = Uint8List.fromList(
                       List.generate(
                         hex.length ~/ 2,
-                            (i) => int.parse(
+                        (i) => int.parse(
                           hex.substring(i * 2, i * 2 + 2),
                           radix: 16,
                         ),
@@ -2044,7 +2139,6 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
       ),
     );
   }
-
 
   Widget _medicalHistoryExpansionTile(bool isDark) {
     return Container(
@@ -2084,8 +2178,7 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
               ),
             ),
 
-          for (final m in medicalHistory)
-            _medicalHistoryCard(m, isDark),
+          for (final m in medicalHistory) _medicalHistoryCard(m, isDark),
         ],
       ),
     );
@@ -2121,15 +2214,13 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
                   ext == 'pdf' ? Icons.picture_as_pdf : Icons.image,
                   color: ext == 'pdf' ? Colors.red : Colors.blue,
                 ),
-                label: Text(
-                  ext == 'pdf' ? "VIEW PDF" : "VIEW IMAGE",
-                ),
+                label: Text(ext == 'pdf' ? "VIEW PDF" : "VIEW IMAGE"),
                 onPressed: () async {
                   try {
                     final bytes = Uint8List.fromList(
                       List.generate(
                         hex.length ~/ 2,
-                            (i) => int.parse(
+                        (i) => int.parse(
                           hex.substring(i * 2, i * 2 + 2),
                           radix: 16,
                         ),
@@ -2178,8 +2269,6 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
     }
   }
 
-
-
   Widget _infoRow(String label, String value, bool isDark) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
@@ -2216,7 +2305,7 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
     final bytes = Uint8List.fromList(
       List.generate(
         hex.length ~/ 2,
-            (i) => int.parse(hex.substring(i * 2, i * 2 + 2), radix: 16),
+        (i) => int.parse(hex.substring(i * 2, i * 2 + 2), radix: 16),
       ),
     );
 
@@ -2249,6 +2338,7 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
       ),
     );
   }
+
   Widget _vaccineEditWithExistingPdf() {
     final isDark = Provider.of<ThemeNotifier>(context).isDark;
 
@@ -2260,7 +2350,9 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
         const SizedBox(height: 8),
 
         ListTile(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
           tileColor: isDark
               ? const Color(0xFF1E293B).withOpacity(0.8)
               : Colors.white.withOpacity(0.9),
@@ -2287,21 +2379,13 @@ class _DoctorPetDetailsPageState extends State<DoctorPetDetailsPage> {
     _microchipFocusNode.dispose();
     super.dispose();
   }
-
 }
-
-
-
-
-
-
 
 class MicrochipScannerScreen extends StatefulWidget {
   const MicrochipScannerScreen({super.key});
 
   @override
-  State<MicrochipScannerScreen> createState() =>
-      _MicrochipScannerScreenState();
+  State<MicrochipScannerScreen> createState() => _MicrochipScannerScreenState();
 }
 
 class _MicrochipScannerScreenState extends State<MicrochipScannerScreen> {
@@ -2398,10 +2482,7 @@ class _ScannerOverlay extends StatelessWidget {
             height: lensHeight,
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: Colors.blueAccent,
-                width: 2,
-              ),
+              border: Border.all(color: Colors.blueAccent, width: 2),
             ),
           ),
         ),
@@ -2426,19 +2507,15 @@ class _ScannerOverlay extends StatelessWidget {
   }
 }
 
-
 class UpperCaseTextFormatter extends TextInputFormatter {
   @override
   TextEditingValue formatEditUpdate(
-      TextEditingValue oldValue, TextEditingValue newValue) {
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
     return TextEditingValue(
       text: newValue.text.toUpperCase(),
       selection: newValue.selection,
     );
   }
 }
-
-
-
-
-

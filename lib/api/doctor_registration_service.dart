@@ -6,53 +6,68 @@ import 'api_client.dart';
 
 class DoctorRegistrationService {
   DoctorRegistrationService._internal();
+
   static final DoctorRegistrationService _instance =
   DoctorRegistrationService._internal();
+
   factory DoctorRegistrationService() => _instance;
 
   final Dio _dio = ApiClient().dio;
 
   /// Register / Update Doctor
   /// Flag:
-  /// "I" → New Registration
-  /// "U" → Update Existing Doctor
+  /// "I" → Insert
+  /// "U" → Update
   Future<List<dynamic>> registerDoctor({
-    int? doctorId, // required only for update
+    int? doctorId,
     required String doctorName,
     required String mobileNo,
-    required String phoneNo, // ✅ NEW PARAM
+    required String phoneNo,
     required String email,
-    required String gender, // M / F / O
+    required String gender,
     required String clinicAddress,
     required String zipCode,
     required String city,
     required String state,
     required String photo,
-    required String experience, // send as string "2.5"
+    required String experience,
     required String password,
     required String latitude,
     required String longitude,
     required String devicetoken,
+
+    /// NEW FIELDS
+    required String registrationNo,
+    String licence = "",
+
     String flag = "I",
   }) async {
     final payload = {
-      if (flag == "U") "DoctorID": doctorId, // only for update
+      if (flag == "U") "DoctorID": doctorId,
+
       "DoctorName": doctorName,
-      "MobileNo": mobileNo.toString(),
-      "PhoneNumber": phoneNo.toString(),
+      "MobileNo": mobileNo,
+      "PhoneNumber": phoneNo,
       "EmailID": email,
       "Gender": gender,
       "ClinicAddress": clinicAddress,
-      "ZipCode": zipCode.toString(),
+      "ZipCode": zipCode,
       "City": city,
       "State": state,
       "Photo": photo,
-      "Experience": experience.toString(),
+      "Experience": experience,
       "Password": password,
-      "Latitude":latitude,
-      "Longitude":longitude,
+      "Latitude": latitude,
+      "Longitude": longitude,
       "Flag": flag,
-      "DeviceToken":devicetoken
+      "DeviceToken": devicetoken,
+
+      /// NEW
+      "RegistrationNo": registrationNo,
+
+      /// Insert → send image
+      /// Update → send ""
+      "Licence": flag == "U" ? "" : licence,
     };
 
     try {
@@ -88,7 +103,7 @@ class DoctorRegistrationService {
     }
   }
 
-  /// 🔁 Update Doctor (Flag = "U")
+  /// UPDATE DOCTOR
   Future<List<dynamic>> updateDoctor({
     required int doctorId,
     required String doctorName,
@@ -105,7 +120,9 @@ class DoctorRegistrationService {
     required String password,
     required String latitude,
     required String longitude,
-    required String devicetoken
+    required String devicetoken,
+
+    String registrationNo = "",
   }) {
     return registerDoctor(
       doctorId: doctorId,
@@ -121,9 +138,16 @@ class DoctorRegistrationService {
       photo: photo,
       experience: experience,
       password: password,
-      latitude: latitude ,
+      latitude: latitude,
       longitude: longitude,
       devicetoken: devicetoken,
+
+      /// NEW
+      registrationNo: registrationNo,
+
+      /// Don't update licence
+      licence: "",
+
       flag: "U",
     );
   }

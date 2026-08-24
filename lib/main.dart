@@ -15,16 +15,19 @@ import 'package:provider/provider.dart';
 import 'Screens/doctor_main_navigator.dart';
 import 'Screens/doctorbottomnavigation.dart';
 import 'Screens/main_navigator.dart';
+import 'appupdate_service.dart';
 import 'core/service/notification_service.dart';
 import 'firebase_options.dart';
+import 'meta_event_service.dart';
 import 'network_utils.dart';
 import 'theme_notifier.dart';
 import 'Screens/Homescreen.dart';
 import 'Screens/onboarding_screen.dart';
-
-
+import 'package:firebase_analytics/firebase_analytics.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 final GlobalKey<NavigatorState> appNavigatorKey = GlobalKey<NavigatorState>(); /////
+final FirebaseAnalytics analytics = FirebaseAnalytics.instance;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -44,7 +47,8 @@ Future<void> main() async {
   //_postStartupInit();
 
   // List a = [1, 2,]
-
+  // await dotenv.load(fileName: ".env");
+  // print(dotenv.env['OPENAI_API_KEY']);
   runApp(
     MultiProvider(
       providers: [
@@ -55,17 +59,17 @@ Future<void> main() async {
     ),
   );
 }
-Future<void> _postStartupInit() async {
-  try {
-    await Firebase.initializeApp(
-      options: DefaultFirebaseOptions.currentPlatform,
-    );
-    await FirebaseMessagingServices.initFCM();
-  } catch (e) {
-    debugPrint("Firebase init failed: $e");
-  }
-}
 
+// Future<void> _postStartupInit() async {
+//   try {
+//     await Firebase.initializeApp(
+//       options: DefaultFirebaseOptions.currentPlatform,
+//     );
+//     await FirebaseMessagingServices.initFCM();
+//   } catch (e) {
+//     debugPrint("Firebase init failed: $e");
+//   }
+// }
 
 
 /// Background message handler
@@ -99,6 +103,9 @@ class _AppState extends State<App> {
     return Consumer<ThemeNotifier>(
       builder: (context, themeNotifier, child) {
         return MaterialApp(
+          navigatorObservers: [
+            FirebaseAnalyticsObserver(analytics: analytics),
+          ],
           navigatorKey: appNavigatorKey,
           debugShowCheckedModeBanner: false,
           title: 'SafeMyPet',
@@ -108,6 +115,7 @@ class _AppState extends State<App> {
           themeNotifier.isDark ? ThemeMode.dark : ThemeMode.light,
           home: SplashScreenFirst(),
         );
+
       },
     );
   }
@@ -140,13 +148,16 @@ class _SplashScreenFirstState extends State<SplashScreenFirst>
   VoidCallback? _internetListener;
   Timer? _splashTimer;
   Timer? _initialTimeoutTimer;
-  ///pushing
-  /// manish
+
   @override
   void initState() {
     super.initState();
 
-    FirebaseMessagingServices.initFCM();
+    MetaEventService.trackAppOpen();
+
+    MetaEventService.testEvent();
+
+    // FirebaseMessagingServices.initFCM();
     // requestPermissions(context);
 
     _controller = AnimationController(
@@ -168,12 +179,30 @@ class _SplashScreenFirstState extends State<SplashScreenFirst>
     Future.delayed(const Duration(milliseconds: 500), () {
       if (mounted) _checkInitialInternet();
     });
+
+    initiallize();
+  }
+
+  Future<void> initiallize() async{
+    //check and force user to update app on playStore
+    //await AppUpdateService.checkAndUpdate(context);
+    await AppUpdateService.checkAndUpdate(context);
+
+
+    // track app open event and sent it to firebase analytics
+    FirebaseAnalytics.instance.logEvent(
+      name: "app_opened",
+      parameters: {
+        "platform": Platform.operatingSystem,
+      },
+    );
+
+    print("Analytics event sent app_opened");
   }
 
   Future<void> _checkInitialInternet() async {
-    // final hasConnection = await InternetConnectionChecker().hasConnection;
-    final hasConnection =
-    await InternetConnectionChecker.instance.hasConnection;
+    final hasConnection = await InternetConnectionChecker.instance.hasConnection;
+
     if (!mounted) return;
 
     setState(() {
@@ -215,6 +244,7 @@ class _SplashScreenFirstState extends State<SplashScreenFirst>
 
   void _waitForInternetOrTimeout() {
     final internetProvider = context.read<InternetProvider>();
+
     if (_internetListener == null) {
       _internetListener = () {
         // This callback runs whenever InternetProvider notifies (internet status changed)
@@ -396,26 +426,6 @@ class _SplashScreenFirstState extends State<SplashScreenFirst>
           ),
         ),
 
-        // Add a subtle loading indicator when waiting for internet
-        // if (!_hasInitialInternet && _waitingForInternet) ...[
-        //   const SizedBox(height: 20),
-        //   const CircularProgressIndicator(
-        //     valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-        //     strokeWidth: 2,
-        //   ),
-        //   const SizedBox(height: 10),
-        //   FadeTransition(
-        //     opacity: _fade,
-        //     child: const Text(
-        //       'Waiting for connection...',
-        //       style: TextStyle(
-        //         color: Colors.white70,
-        //         fontSize: 14,
-        //         fontStyle: FontStyle.italic,
-        //       ),
-        //     ),
-        //   ),
-        // ],
       ],
     );
   }
@@ -438,7 +448,7 @@ class _SplashScreenFirstState extends State<SplashScreenFirst>
             Text(
               "Developed by M-tech Innovation",
               style: TextStyle(
-                  color: Colors.white70,
+                  color: Colors.blue,
                   fontSize: 18,
                   fontWeight: FontWeight.w500,
                   letterSpacing: 0.6,

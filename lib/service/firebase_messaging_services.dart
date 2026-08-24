@@ -103,7 +103,7 @@ class FirebaseMessagingServices {
 
   static Future<void> _setupLocalNotifications() async {
     const AndroidInitializationSettings androidSettings =
-    AndroidInitializationSettings('@mipmap/ic_launcher');
+    AndroidInitializationSettings('@mipmap/logo');
 
     const DarwinInitializationSettings iosSettings =
     DarwinInitializationSettings(

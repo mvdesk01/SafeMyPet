@@ -5,6 +5,7 @@ import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:pet_alert/firebase_analytics_service.dart';
 import 'package:provider/provider.dart';
 
 import '../api/app_logger.dart';
@@ -120,16 +121,16 @@ class _PetRegistrationPageState extends State<PetRegistrationPage> {
     try {
       final picked = await ImagePicker().pickImage(
         source: source,
-        maxWidth: 2000,
-        maxHeight: 2000,
+        maxWidth: 900,
+        maxHeight: 900,
       );
 
-      if (picked == null) return;
+      if (picked == null) return;//
 
       File file = File(picked.path);
 
-      const int maxSizeInBytes = 3 * 1024 * 1024; // 3MB
-      int quality = 85;
+      const int maxSizeInBytes = 250 * 1024;
+      int quality = 50;
 
       Uint8List? compressedBytes =
       await FlutterImageCompress.compressWithFile(
@@ -237,6 +238,8 @@ class _PetRegistrationPageState extends State<PetRegistrationPage> {
       final out = (resp['OutPutResult'] ?? '').toString().toLowerCase();
       if (out.contains("success")) {
         Fluttertoast.showToast(msg: "Pet registered successfully");
+        // sent add pet event to firebase analytics
+        await AnalyticsService.logAddPet(petType: species["SpeciesID"].toString(), breed: breed["BreedID"].toString());
         Navigator.pop(context, true);
       } else {
         Fluttertoast.showToast(msg: out);

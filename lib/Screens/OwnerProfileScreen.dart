@@ -1,13 +1,12 @@
 // lib/screens/user_profile_page.dart (or your original path)
-import 'dart:convert';
-import 'dart:io';
-import 'dart:typed_data';
+import 'package:cached_network_image/cached_network_image.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:pet_alert/Screens/pet_reminder_screen.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -38,6 +37,7 @@ class OwnerProfileScreen extends StatefulWidget {
   @override
   State<OwnerProfileScreen> createState() => _OwnerProfileScreenState();
 }
+
 class _OwnerProfileScreenState extends State<OwnerProfileScreen> {
   Map<String, String> user = {
     "name": "",
@@ -75,17 +75,14 @@ class _OwnerProfileScreenState extends State<OwnerProfileScreen> {
 
   final ImagePicker _picker = ImagePicker();
 
-  // For edit dialog preview
-  Uint8List? _editedPhotoBytes;
-
-  File? _editedPhotoFile;
-
   bool _isUpdatingProfile = false;
+  String appVersion = "";
 
   @override
   void initState() {
     super.initState();
     _loadEmailAndProfile();
+    _loadVersion();
   }
 
   @override
@@ -100,6 +97,10 @@ class _OwnerProfileScreenState extends State<OwnerProfileScreen> {
 
   bool _isFirstLoad = true;
 
+  Future<void> _loadVersion() async {
+    final info = await PackageInfo.fromPlatform();
+    appVersion = info.version;
+  }
 
   Future<void> _loadEmailAndProfile() async {
     setState(() {
@@ -142,9 +143,7 @@ class _OwnerProfileScreenState extends State<OwnerProfileScreen> {
               details['state'],
           ].join(', '),
           // ⭐ STORE ADDRESS SEPARATELY
-          "address": details["address"] ??
-              details["Address"] ??
-              "",
+          "address": details["address"] ?? details["Address"] ?? "",
           "bio": details["bio"] ?? "",
           "Photo": details["Photo"] ?? "",
           "OwnerID": details["OwnerID"] ?? "",
@@ -155,10 +154,10 @@ class _OwnerProfileScreenState extends State<OwnerProfileScreen> {
       int? ownerID;
       final rawOwnerID =
           details['OwnerID'] ??
-              details['ownerID'] ??
-              details['OwnerId'] ??
-              details['id'] ??
-              details['ownerId'];
+          details['ownerID'] ??
+          details['OwnerId'] ??
+          details['id'] ??
+          details['ownerId'];
       if (rawOwnerID != null) {
         try {
           ownerID = int.parse(rawOwnerID.toString());
@@ -200,21 +199,6 @@ class _OwnerProfileScreenState extends State<OwnerProfileScreen> {
     }
   }
 
-  Uint8List? hexToUint8List(String hex) {
-    try {
-      final cleaned = hex.replaceAll(RegExp(r'\s+'), '');
-      if (cleaned.length < 20) return null;
-
-      final bytes = <int>[];
-      for (int i = 0; i < cleaned.length; i += 2) {
-        bytes.add(int.parse(cleaned.substring(i, i + 2), radix: 16));
-      }
-      return Uint8List.fromList(bytes);
-    } catch (_) {
-      return null;
-    }
-  }
-
   void _showToast(String text) {
     Fluttertoast.showToast(
       msg: text,
@@ -223,21 +207,6 @@ class _OwnerProfileScreenState extends State<OwnerProfileScreen> {
       backgroundColor: Colors.black87,
       textColor: Colors.white,
     );
-  }
-
-  // return a plain List<int> (not Uint8List) to avoid runtime type mismatch
-  List<int> hexToBytesList(String hex) {
-    final cleaned = hex.replaceAll(RegExp(r'\s+'), '');
-    final normalized = cleaned.startsWith('0x')
-        ? cleaned.substring(2)
-        : cleaned;
-
-    final out = <int>[];
-    for (int i = 0; i < normalized.length; i += 2) {
-      final byteStr = normalized.substring(i, i + 2);
-      out.add(int.parse(byteStr, radix: 16));
-    }
-    return out;
   }
 
   void _confirmLogout(bool isDark, Color primaryText, Color secondaryText) {
@@ -346,6 +315,8 @@ class _OwnerProfileScreenState extends State<OwnerProfileScreen> {
                             final prefs = await SharedPreferences.getInstance();
                             await prefs.clear();
 
+                          //  await SessionManager.logout();
+
                             _showToast("Logged out");
                           } catch (e) {
                             _showToast("Logout failed");
@@ -355,7 +326,7 @@ class _OwnerProfileScreenState extends State<OwnerProfileScreen> {
                           if (!mounted) return;
                           Navigator.of(context).pushAndRemoveUntil(
                             MaterialPageRoute(builder: (_) => OwnerLoginPage()),
-                                (route) => false,
+                            (route) => false,
                           );
                         },
                         child: const Text(
@@ -396,7 +367,6 @@ class _OwnerProfileScreenState extends State<OwnerProfileScreen> {
     );
   }
 
-
   @override
   Widget build(BuildContext context) {
     final themeNotifier = Provider.of<ThemeNotifier>(context);
@@ -404,15 +374,15 @@ class _OwnerProfileScreenState extends State<OwnerProfileScreen> {
 
     final backgroundGradient = isDark
         ? const LinearGradient(
-      colors: [Color(0xFF0F1724), Color(0xFF122231)],
-      begin: Alignment.topCenter,
-      end: Alignment.bottomCenter,
-    )
+            colors: [Color(0xFF0F1724), Color(0xFF122231)],
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+          )
         : const LinearGradient(
-      colors: [Color(0xFFB4F0E6), Color(0xFF83CCF1)],
-      begin: Alignment.topCenter,
-      end: Alignment.bottomCenter,
-    );
+            colors: [Color(0xFFB4F0E6), Color(0xFF83CCF1)],
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+          );
 
     final cardColor = isDark
         ? const Color(0xFF0F1724).withOpacity(0.6)
@@ -444,18 +414,13 @@ class _OwnerProfileScreenState extends State<OwnerProfileScreen> {
         iconTheme: IconThemeData(color: primaryText),
         title: Text(
           "My Profile",
-          style: TextStyle(
-            color: primaryText,
-            fontWeight: FontWeight.w700,
-          ),
+          style: TextStyle(color: primaryText, fontWeight: FontWeight.w700),
         ),
-
       ),
       body: Container(
         decoration: BoxDecoration(gradient: backgroundGradient),
         child: SafeArea(
-          child:
-          Column(
+          child: Column(
             children: [
               Expanded(
                 child: SingleChildScrollView(
@@ -500,6 +465,7 @@ class _OwnerProfileScreenState extends State<OwnerProfileScreen> {
                       ),
 
                       const SizedBox(height: 30),
+
                     ],
                   ),
                 ),
@@ -509,11 +475,8 @@ class _OwnerProfileScreenState extends State<OwnerProfileScreen> {
               Padding(
                 padding: const EdgeInsets.only(bottom: 12),
                 child: Text(
-                  "App Version 1.0.2",
-                  style: TextStyle(
-                    color: secondaryText.withOpacity(.7),
-                    fontSize: 12,
-                  ),
+                  "App Version $appVersion",
+                  style: TextStyle(color: secondaryText, fontSize: 12),
                 ),
               ),
             ],
@@ -524,12 +487,12 @@ class _OwnerProfileScreenState extends State<OwnerProfileScreen> {
   }
 
   Widget _buildUserBrief(Color primaryText, Color secondaryText, bool isDark) {
-    final photoHex = user["Photo"] ?? "";
-    final photoBytes = hexToUint8List(photoHex);
+    final photoUrl = user["Photo"] ?? "";
 
     return TweenAnimationBuilder(
       duration: const Duration(milliseconds: 800),
       tween: Tween<double>(begin: 0, end: 1),
+
       builder: (context, double value, child) {
         return Opacity(
           opacity: value,
@@ -539,43 +502,80 @@ class _OwnerProfileScreenState extends State<OwnerProfileScreen> {
           ),
         );
       },
+
       child: Column(
         children: [
           Container(
             padding: const EdgeInsets.all(4),
+
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              border: Border.all(color: Colors.white.withOpacity(0.5), width: 2),
+
+              border: Border.all(
+                color: Colors.white.withOpacity(0.5),
+                width: 2,
+              ),
             ),
+
             child: CircleAvatar(
               radius: 50,
-              backgroundColor: isDark ? Colors.white10 : Colors.white24,
-              backgroundImage: photoBytes != null
-                  ? MemoryImage(photoBytes)
-                  : const AssetImage("assets/img.png") as ImageProvider,
+              backgroundColor:
+              isDark ? Colors.white10 : Colors.white24,
+
+              child: ClipOval(
+                child: photoUrl.trim().isNotEmpty
+                    ? CachedNetworkImage(
+                  imageUrl: photoUrl,
+                  width: 100,
+                  height: 100,
+                  fit: BoxFit.cover,
+
+                  placeholder: (_, __) => const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                    ),
+                  ),
+
+                  errorWidget: (_, __, ___) {
+                    return Image.asset(
+                      "assets/img.png",
+                      fit: BoxFit.cover,
+                    );
+                  },
+                )
+                    : Image.asset(
+                  "assets/img.png",
+                  fit: BoxFit.cover,
+                ),
+              ),
             ),
           ),
+
           const SizedBox(height: 12),
+
           Text(
             user["name"] ?? "User",
-            style: TextStyle(color: primaryText, fontSize: 20, fontWeight: FontWeight.bold),
+
+            style: TextStyle(
+              color: primaryText,
+              fontSize: 20,
+              fontWeight: FontWeight.bold,
+            ),
           ),
-          // Text(
-          //   user["email"] ?? "",
-          //   style: TextStyle(color: secondaryText, fontSize: 14),
-          // ),
         ],
       ),
     );
   }
 
   Widget _buildAboutCard(
-      Color cardColor,
-      Color shadowColor,
-      Color primaryText,
-      Color secondaryText,
-      Color accent,
-      ) {
+    Color cardColor,
+    Color shadowColor,
+    Color primaryText,
+    Color secondaryText,
+    Color accent,
+  ) {
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 20),
       decoration: BoxDecoration(
@@ -590,24 +590,17 @@ class _OwnerProfileScreenState extends State<OwnerProfileScreen> {
         ],
       ),
       child: ListTile(
-        contentPadding:
-        const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
         leading: Icon(Icons.info_outline, color: accent),
         title: Text(
           "About Us",
-          style: TextStyle(
-            color: primaryText,
-            fontWeight: FontWeight.w600,
-          ),
+          style: TextStyle(color: primaryText, fontWeight: FontWeight.w600),
         ),
-        trailing:
-        Icon(Icons.arrow_forward_ios, size: 14, color: secondaryText),
+        trailing: Icon(Icons.arrow_forward_ios, size: 14, color: secondaryText),
         onTap: () {
           Navigator.push(
             context,
-            MaterialPageRoute(
-              builder: (_) => const AboutUsScreen(),
-            ),
+            MaterialPageRoute(builder: (_) => const AboutUsScreen()),
           );
         },
       ),
@@ -615,13 +608,13 @@ class _OwnerProfileScreenState extends State<OwnerProfileScreen> {
   }
 
   Widget _buildSettingsCard(
-      Color cardColor,
-      Color shadowColor,
-      Color primaryText,
-      Color secondaryText,
-      Color accent,
-      bool isDark,
-      ) {
+    Color cardColor,
+    Color shadowColor,
+    Color primaryText,
+    Color secondaryText,
+    Color accent,
+    bool isDark,
+  ) {
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 20),
       decoration: BoxDecoration(
@@ -637,18 +630,16 @@ class _OwnerProfileScreenState extends State<OwnerProfileScreen> {
       ),
       child: Column(
         children: [
-
           // HEADER
           ListTile(
-            contentPadding:
-            const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 20,
+              vertical: 8,
+            ),
             leading: Icon(Icons.settings, color: accent),
             title: Text(
               "Settings",
-              style: TextStyle(
-                color: primaryText,
-                fontWeight: FontWeight.w600,
-              ),
+              style: TextStyle(color: primaryText, fontWeight: FontWeight.w600),
             ),
             trailing: AnimatedRotation(
               duration: const Duration(milliseconds: 300),
@@ -667,7 +658,6 @@ class _OwnerProfileScreenState extends State<OwnerProfileScreen> {
             firstChild: const SizedBox(),
             secondChild: Column(
               children: [
-
                 Divider(color: secondaryText.withOpacity(.2)),
 
                 SwitchListTile(
@@ -678,8 +668,10 @@ class _OwnerProfileScreenState extends State<OwnerProfileScreen> {
                     style: TextStyle(color: primaryText),
                   ),
                   onChanged: (value) {
-                    Provider.of<ThemeNotifier>(context, listen: false)
-                        .toggleTheme();
+                    Provider.of<ThemeNotifier>(
+                      context,
+                      listen: false,
+                    ).toggleTheme();
                   },
                 ),
 
@@ -700,19 +692,16 @@ class _OwnerProfileScreenState extends State<OwnerProfileScreen> {
                   },
                 ),
 
+
                 ListTile(
                   leading: Icon(Icons.logout, color: accent),
-                  title: Text(
-                    "Logout",
-                    style: TextStyle(color: primaryText),
-                  ),
+                  title: Text("Logout", style: TextStyle(color: primaryText)),
                   onTap: () =>
                       _confirmLogout(isDark, primaryText, secondaryText),
                 ),
 
                 ListTile(
-                  leading:
-                  const Icon(Icons.delete_outline, color: Colors.red),
+                  leading: const Icon(Icons.delete_outline, color: Colors.red),
                   title: const Text(
                     "Delete Account",
                     style: TextStyle(color: Colors.red),
@@ -720,9 +709,7 @@ class _OwnerProfileScreenState extends State<OwnerProfileScreen> {
                   onTap: () async {
                     await Navigator.push(
                       context,
-                      MaterialPageRoute(
-                        builder: (_) => DeleteAccountPage(),
-                      ),
+                      MaterialPageRoute(builder: (_) => DeleteAccountPage()),
                     );
                   },
                 ),
@@ -740,12 +727,12 @@ class _OwnerProfileScreenState extends State<OwnerProfileScreen> {
   }
 
   Widget _buildProfileCard(
-      Color cardColor,
-      Color shadowColor,
-      Color primaryText,
-      Color secondaryText,
-      Color accent,
-      ) {
+    Color cardColor,
+    Color shadowColor,
+    Color primaryText,
+    Color secondaryText,
+    Color accent,
+  ) {
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 20),
       decoration: BoxDecoration(
@@ -763,14 +750,14 @@ class _OwnerProfileScreenState extends State<OwnerProfileScreen> {
         children: [
           // HEADER - Now acts as the trigger for expansion
           ListTile(
-            contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 20,
+              vertical: 10,
+            ),
             leading: Icon(Icons.person_outline, color: accent),
             title: Text(
               "Profile",
-              style: TextStyle(
-                color: primaryText,
-                fontWeight: FontWeight.w600,
-              ),
+              style: TextStyle(color: primaryText, fontWeight: FontWeight.w600),
             ),
             trailing: AnimatedRotation(
               duration: const Duration(milliseconds: 300),
@@ -789,11 +776,15 @@ class _OwnerProfileScreenState extends State<OwnerProfileScreen> {
             firstChild: const SizedBox(),
             secondChild: Column(
               children: [
-                Divider(color: secondaryText.withOpacity(.2), indent: 20, endIndent: 20),
+                Divider(
+                  color: secondaryText.withOpacity(.2),
+                  indent: 20,
+                  endIndent: 20,
+                ),
+
                 // // Quick Info Display
                 // _buildExpandableInfoItem(Icons.phone_android, "Phone", user["phone"] ?? "N/A", secondaryText, primaryText),
                 // _buildExpandableInfoItem(Icons.location_on_outlined, "Location", user["location"] ?? "N/A", secondaryText, primaryText),
-
                 const SizedBox(height: 8),
 
                 // UPDATE PROFILE Action
@@ -809,8 +800,8 @@ class _OwnerProfileScreenState extends State<OwnerProfileScreen> {
                     size: 12,
                     color: secondaryText,
                   ),
-                  onTap: () {
-                    Navigator.push(
+                  onTap: () async {
+                    final result = await Navigator.push(
                       context,
                       MaterialPageRoute(
                         builder: (_) => OwnerUpdateProfileScreen(
@@ -818,6 +809,11 @@ class _OwnerProfileScreenState extends State<OwnerProfileScreen> {
                         ),
                       ),
                     );
+
+                    /// 🔥 ONLY RELOAD AFTER SUCCESS
+                    if (result != null && result["updated"] == true) {
+                      await _loadEmailAndProfile();
+                    }
                   },
                 ),
 
@@ -837,9 +833,7 @@ class _OwnerProfileScreenState extends State<OwnerProfileScreen> {
                   onTap: () {
                     Navigator.push(
                       context,
-                      MaterialPageRoute(
-                        builder: (_) => ChangePasswordScreen(),
-                      ),
+                      MaterialPageRoute(builder: (_) => ChangePasswordScreen()),
                     );
                   },
                 ),
@@ -856,4 +850,33 @@ class _OwnerProfileScreenState extends State<OwnerProfileScreen> {
     );
   }
 
+  Widget _buildExpandableInfoItem(
+    IconData icon,
+    String label,
+    String value,
+    Color labelColor,
+    Color valueColor,
+  ) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 8),
+      child: Row(
+        children: [
+          Icon(icon, size: 16, color: labelColor.withOpacity(0.7)),
+          const SizedBox(width: 12),
+          Text("$label: ", style: TextStyle(color: labelColor, fontSize: 13)),
+          Expanded(
+            child: Text(
+              value,
+              style: TextStyle(
+                color: valueColor,
+                fontWeight: FontWeight.w500,
+                fontSize: 13,
+              ),
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
@@ -16,13 +15,6 @@ class OwnerRegistrationService {
 
   final Dio _dio = ApiClient().dio;
 
-  String bytesToHex(List<int> bytes) {
-    final StringBuffer buffer = StringBuffer();
-    for (final b in bytes) {
-      buffer.write(b.toRadixString(16).padLeft(2, '0'));
-    }
-    return buffer.toString().toUpperCase(); // backend-friendly
-  }
 
   /// Register or update owner
   /// Flag:
@@ -39,7 +31,7 @@ class OwnerRegistrationService {
     required String email,
     required String password,
     required String devicetoken,
-    File? Photo,
+    String? Photo,
     String flag = "I",
   }) async {
     try {
@@ -57,10 +49,10 @@ class OwnerRegistrationService {
         "DeviceToken":devicetoken,
 
         // ✅ HEX IMAGE
-        "Photo": Photo != null ? bytesToHex(Photo.readAsBytesSync()) : "",
+        "Photo": Photo ?? "",
       };
 
-      final resp = await _dio.post(
+      final resp = await _dio.post(//
         '/OwnerRegistration',
         data: jsonEncode(payload),
         options: Options(headers: {"Content-Type": "application/json"}),
@@ -89,7 +81,7 @@ class OwnerRegistrationService {
     required String email,
     required String password,
     required String devicetoken,
-    File? Photo,
+    String? Photo,
   }) {
     return registerOwner(
       fullName: fullName,

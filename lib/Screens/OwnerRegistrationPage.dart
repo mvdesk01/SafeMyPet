@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_image_compress/flutter_image_compress.dart';
@@ -14,6 +15,7 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:pet_alert/Screens/owner_login_page.dart';
+import 'package:pet_alert/firebase_analytics_service.dart';
 import 'package:pet_alert/session_manager.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -22,6 +24,7 @@ import '../api/city_service.dart';
 import '../api/doctor_registration_service.dart';
 import '../api/owner_registration_service.dart';
 import '../api/state_service.dart';
+import '../meta_event_service.dart';
 import '../service/locationpickerscreen_service.dart';
 import '../service/log_file_manager.dart';
 //again
@@ -48,6 +51,9 @@ class _OwnerRegistrationPageState extends State<OwnerRegistrationPage> {
   int slotDuration = 30;
   Timer? _pinDebounce;
 
+  File? _licenceImage;
+  String _registrationNo = "";
+
 
   // OWNER / DOCTOR
 
@@ -59,6 +65,9 @@ class _OwnerRegistrationPageState extends State<OwnerRegistrationPage> {
   final TextEditingController _emailController = TextEditingController();
 
   final TextEditingController _mobileController = TextEditingController();
+
+  final TextEditingController _registrationNoController =
+  TextEditingController();
 
 
 
@@ -169,67 +178,88 @@ class _OwnerRegistrationPageState extends State<OwnerRegistrationPage> {
     _locationConfirmed = false;
   }
 
-  // Future<void> _pickProfileImage() async {
-  //   final picked = await ImagePicker().pickImage(
-  //     source: ImageSource.gallery,
-  //     imageQuality: 70,
-  //   );
-  //
-  //   if (picked == null) return;
-  //
-  //   final file = File(picked.path);
-  //   final size = await file.length();
-  //
-  //   if (size > 3 * 1024 * 1024) {
-  //     _showToast("Image must be under 3 MB");
-  //     return;
-  //   }
-  //
-  //   setState(() => _profileImage = file);
-  // }
+
   Future<void> _pickProfileImage() async {
+    showModalBottomSheet(
+      context: context,
+      builder: (_) {
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+
+              ListTile(
+                leading: const Icon(Icons.camera_alt),
+                title: const Text("Take Photo"),
+                onTap: () {
+                  Navigator.pop(context);
+                  _getImage(ImageSource.camera);
+                },
+              ),
+
+              ListTile(
+                leading: const Icon(Icons.photo),
+                title: const Text("Choose from Gallery"),
+                onTap: () {
+                  Navigator.pop(context);
+                  _getImage(ImageSource.gallery);
+                },
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _getImage(ImageSource source) async {
     final picked = await ImagePicker().pickImage(
-      source: ImageSource.gallery,
+      source: source,
+      imageQuality: 100, // 🔥 take full quality first
     );
 
     if (picked == null) return;
 
-    final file = File(picked.path);
-    final sizeInBytes = await file.length();
+    File file = File(picked.path);
+    int size = await file.length();
 
-    // ❌ If original file > 3MB → reject
-    if (sizeInBytes > 3 * 1024 * 1024) {
-      _showToast("Image must be under 3 MB");
+    print("Original size: ${(size / 1024 / 1024).toStringAsFixed(2)} MB");
+
+    /// 🔥 IF > 3MB → COMPRESS
+    if (size > 3 * 1024 * 1024) {
+      final dir = await getTemporaryDirectory();
+      final targetPath =
+          "${dir.path}/${DateTime.now().millisecondsSinceEpoch}.jpg";
+
+      final compressedFile = await FlutterImageCompress.compressAndGetFile(
+        file.absolute.path,
+        targetPath,
+        quality: 60, // 🔥 stronger compression
+      );
+
+      if (compressedFile == null) {
+        _showToast("Image compression failed");
+        return;
+      }
+
+      file = File(compressedFile.path);
+      size = await file.length();
+
+      print("Compressed size: ${(size / 1024 / 1024).toStringAsFixed(2)} MB");
+    }
+
+    /// ❌ STILL > 3MB → REJECT
+    if (size > 3 * 1024 * 1024) {
+      _showToast("Image too large even after compression");
       return;
     }
 
-    // ✅ Compress image
-    final dir = await getTemporaryDirectory();
-    final targetPath =
-        "${dir.path}/${DateTime.now().millisecondsSinceEpoch}.jpg";
-
-    final compressedFile = await FlutterImageCompress.compressAndGetFile(
-      file.absolute.path,
-      targetPath,
-      quality: 70, // you can adjust (60-80 ideal)
-    );
-
-    if (compressedFile == null) {
-      _showToast("Image compression failed");
-      return;
-    }
-
-    final compressedSize = await compressedFile.length();
-
-    print("Compressed size: ${(compressedSize / 1024).toStringAsFixed(2)} KB");
-
-    // setState(() {
-    //   _profileImage = compressedFile;
-    // });
+    /// ✅ SAVE IMAGE
     setState(() {
-      _profileImage = File(compressedFile.path);
+      _profileImage = file;
     });
   }
+
   String? _validatePhoneOptional(String? value) {
     if (value == null || value.trim().isEmpty) {
       return null; // ✅ Not required
@@ -446,38 +476,6 @@ class _OwnerRegistrationPageState extends State<OwnerRegistrationPage> {
     }
   }
 
-
-
-
-
-  Future<LatLng?> _getCurrentLocationSafe() async {
-    try {
-      final serviceEnabled = await Geolocator.isLocationServiceEnabled();
-      if (!serviceEnabled) return null;
-
-      var permission = await Geolocator.checkPermission();
-
-      if (permission == LocationPermission.denied) {
-        permission = await Geolocator.requestPermission();
-      }
-
-      if (permission == LocationPermission.denied ||
-          permission == LocationPermission.deniedForever) {
-        return null; // ❌ stop silently
-      }
-
-      final pos = await Geolocator.getCurrentPosition(
-        desiredAccuracy: LocationAccuracy.medium,
-      );
-
-      return LatLng(pos.latitude, pos.longitude);
-    } catch (e) {
-      LogFileManager.writeLog("Current location error: $e");
-      return null;
-    }
-  }
-
-
   String? _validateEmail(String? value) {
     if (value == null || value.trim().isEmpty) {
       return "Email is required";
@@ -522,7 +520,6 @@ class _OwnerRegistrationPageState extends State<OwnerRegistrationPage> {
 
     return null;
   }
-
 
   String? _validatePhone(String? value) {
     if (value == null || value.trim().isEmpty) {
@@ -650,10 +647,54 @@ Fluttertoast.showToast(msg: 'State & City auto-detected from PIN');
     return response.toString();
   }
   Future<String> _imageToHex(File image) async {
-    final bytes = await image.readAsBytes();
-    return bytes
-        .map((b) => b.toRadixString(16).padLeft(2, '0'))
-        .join();
+    try {
+      final dir = await getTemporaryDirectory();
+
+      final targetPath =
+          "${dir.path}/hex_${DateTime.now().millisecondsSinceEpoch}.jpg";
+
+      /// 🔥 AGGRESSIVE COMPRESS
+      final compressedFile =
+      await FlutterImageCompress.compressAndGetFile(
+        image.absolute.path,
+        targetPath,
+
+        format: CompressFormat.jpeg,
+
+        quality: 25,
+
+        /// 🔥 resize
+        minWidth: 720,
+        minHeight: 720,
+      );
+
+      final finalFile = compressedFile != null
+          ? File(compressedFile.path)
+          : image;
+
+      final size = await finalFile.length();
+
+      print(
+        "HEX image compressed size: ${(size / 1024).toStringAsFixed(0)} KB",
+      );
+
+      final bytes = await finalFile.readAsBytes();
+
+      /// 🔥 FAST HEX CONVERSION
+      final StringBuffer buffer = StringBuffer();
+
+      for (final b in bytes) {
+        buffer.write(
+          b.toRadixString(16).padLeft(2, '0'),
+        );
+      }
+
+      return buffer.toString();
+
+    } catch (e) {
+      print("HEX conversion error: $e");
+      rethrow;
+    }//
   }
 
   bool _validateBeforeSubmit() {
@@ -734,152 +775,325 @@ Fluttertoast.showToast(msg: 'State & City auto-detected from PIN');
 
 
   void _submit() async {
-    // if (!(_formKey.currentState?.validate() ?? false)) return;
-    //
-    // setState(() => _isSubmitting = true);
-    // String photoHex = "";
-    // final city = _selectedCity ?? '';
-    // final state = _selectedState ?? '';
-    // final country = _selectedCountry;
-    //
-    // if (_isSubmitting) return;
-    //
-    // // 🔥 NEW HARD VALIDATION
-    // if (!_validateBeforeSubmit()) return;
-    //
-    // setState(() => _isSubmitting = true);
 
-      if (_isSubmitting) return;
+    if (_isSubmitting) return;
 
-      if (!(_formKey.currentState?.validate() ?? false)) return;
+    if (!(_formKey.currentState?.validate() ?? false)) return;
 
-      // 🔥 NEW HARD VALIDATION
-      if (!_validateBeforeSubmit()) return;
+    /// 🔥 HARD VALIDATION
+    if (!_validateBeforeSubmit()) return;
 
-      setState(() => _isSubmitting = true);
+    setState(() => _isSubmitting = true);
 
-      String photoHex = "";
-      final city = _selectedCity ?? '';
-      final state = _selectedState ?? '';
-      final country = _selectedCountry;
+    String photoHex = "";
 
-      //final devicetoken = await SessionManager.fetchFCMToken();
-      final devicetoken = await SessionManager.fetchFCMToken();
-      print("device token $devicetoken");
+    final city = _selectedCity ?? '';
+    final state = _selectedState ?? '';
+    final country = _selectedCountry;
+
+    final devicetoken =
+    await FirebaseMessaging.instance.getToken();
+
+    print("device token $devicetoken");
 
     try {
-      /// ================= OWNER REGISTRATION =================
+
+      /// =========================================================
+      /// ================= OWNER REGISTRATION ====================
+      /// =========================================================
       if (_selectedRole == "OWNER") {
 
-        final result = await OwnerRegistrationService()
+        /// 🔥 CONVERT IMAGE TO HEX
+        if (_profileImage != null) {
+          photoHex =
+          await _imageToHex(_profileImage!);
+        }
+
+        final result =
+        await OwnerRegistrationService()
             .registerOwner(
-              fullName: _nameController.text.trim(),
-              gender: _selectedGender == "Male"
-                  ? "M"
-                  : _selectedGender == "Female"
-                  ? "F"
-                  : "O",
-              address: _addressController.text.trim(),
-              zipCode: _pinController.text.trim(),
-              mobileNo: _phoneController.text.trim(),
-              city: city.isNotEmpty ? city : _addressController.text.trim(),
-              state: state.isNotEmpty ? state : country,
-              email: _emailController.text.trim(),
-              password: _passwordController.text,
-          Photo: _profileImage,
-          devicetoken: devicetoken.toString()
-            );
+          fullName:
+          _nameController.text.trim(),
 
-        // final out = result.isNotEmpty
-        //     ? result[0]['OutPutResult']?.toString() ?? ''
-        //     : '';
-        final out = extractOutputMessage(result);
-
-        if (out.toLowerCase().contains('success')) {
-          _showSuccessDialog();
-        } else {
-          _showToast(out);
-        }
-      }
-      /// ================= DOCTOR REGISTRATION =================
-      else {
-        if (!_locationConfirmed || _clinicLat == null || _clinicLng == null) {
-          _showToast("Please select clinic location on map");
-          setState(() => _isSubmitting = false);
-          return;
-        }
-
-        if (_clinicSelectedAddress == null || _clinicSelectedAddress!.isEmpty) {
-          _showToast("Clinic address not available");
-          setState(() => _isSubmitting = false);
-          return;
-        }
-
-        if (_profileImage == null) {
-          _showToast("Please upload profile photo");
-          setState(() => _isSubmitting = false);
-          return;
-        }
-
-        photoHex = await _imageToHex(_profileImage!);
-
-        final mobile = _mobileController.text.trim();
-        final phone = _phoneController.text.trim(); // ✅ send as is
-
-        final result = await DoctorRegistrationService()
-            .registerDoctor(
-          doctorName: _nameController.text.trim(),
-          mobileNo: mobile,        // ✅ always send
-          phoneNo: phone,          // ✅ always send (even if empty)
-          email: _emailController.text.trim(),
-          gender: _selectedGender == "Male"
+          gender:
+          _selectedGender == "Male"
               ? "M"
               : _selectedGender == "Female"
               ? "F"
               : "O",
-          // clinicAddress: _clinicSelectedAddress!,
-          clinicAddress: _clinicAddressController.text.trim(),
-          zipCode: _pinController.text.trim(),
-          city: city.isNotEmpty ? city : "",
-          state: state.isNotEmpty ? state : "",
-          photo: photoHex,
-          experience: _experienceController.text.trim(),
-          password: _passwordController.text,
-          latitude: _clinicLat.toString(),
-          longitude: _clinicLng.toString(),
+
+          address:
+          _addressController.text.trim(),
+
+          zipCode:
+          _pinController.text.trim(),
+
+          mobileNo:
+          _phoneController.text.trim(),
+
+          city: city.isNotEmpty
+              ? city
+              : _addressController.text.trim(),
+
+          state: state.isNotEmpty
+              ? state
+              : country,
+
+          email:
+          _emailController.text.trim(),
+
+          password:
+          _passwordController.text,
+
+          Photo: photoHex, // ✅ CORRECTED
+
           devicetoken: devicetoken.toString(),
+        );
+
+        final out =
+        extractOutputMessage(result);
+
+        if (out
+            .toLowerCase()
+            .contains('success')) {
+
+          try {
+
+            print("ownerMETA EVENT");
+
+            await MetaEventService
+                .trackOwnerRegistration();
+
+            await AnalyticsService
+                .logSignup(
+              method: "Owner Registered",
+            );
+
+          } catch (e) {
+
+            print(
+                "ownerMETA EVENT ERROR: $e");
+          }
+
+          _showSuccessDialog();
+
+        } else {
+
+          _showToast(out);
+        }
+      }
+
+      /// =========================================================
+      /// ================= DOCTOR REGISTRATION ===================
+      /// =========================================================
+      else {
+
+        if (!_locationConfirmed ||
+            _clinicLat == null ||
+            _clinicLng == null) {
+
+          _showToast(
+              "Please select clinic location on map");
+
+          setState(
+                  () => _isSubmitting = false);
+
+          return;
+        }
+
+        if (_clinicSelectedAddress == null ||
+            _clinicSelectedAddress!
+                .isEmpty) {
+
+          _showToast(
+              "Clinic address not available");
+
+          setState(
+                  () => _isSubmitting = false);
+
+          return;
+        }
+
+        if (_profileImage == null) {
+
+          _showToast(
+              "Please upload profile photo");
+
+          setState(
+                  () => _isSubmitting = false);
+
+          return;
+        }
+
+        /// 🔥 PROFILE IMAGE HEX
+        photoHex =
+        await _imageToHex(_profileImage!);
+
+        final mobile =
+        _mobileController.text.trim();
+
+        final phone =
+        _phoneController.text.trim();
+
+        /// 🔥 LICENCE IMAGE HEX
+        String licenceHex = "";
+
+        if (_licenceImage != null) {
+
+          licenceHex =
+          await _imageToHex(_licenceImage!);
+        }
+
+        final result =
+        await DoctorRegistrationService()
+            .registerDoctor(
+
+          doctorName:
+          _nameController.text.trim(),
+
+          mobileNo: mobile,
+
+          phoneNo: phone,
+
+          email:
+          _emailController.text.trim(),
+
+          gender:
+          _selectedGender == "Male"
+              ? "M"
+              : _selectedGender == "Female"
+              ? "F"
+              : "O",
+
+          clinicAddress:
+          _clinicAddressController.text
+              .trim(),
+
+          zipCode:
+          _pinController.text.trim(),
+
+          city: city,
+
+          state: state,
+
+          /// 🔥 PROFILE PHOTO HEX
+          photo: photoHex,
+
+          experience:
+          _experienceController.text
+              .trim(),
+
+          password:
+          _passwordController.text,
+
+          latitude:
+          _clinicLat.toString(),
+
+          longitude:
+          _clinicLng.toString(),
+
+          devicetoken: devicetoken.toString(),
+
+          /// 🔥 NEW
+          registrationNo:
+          _registrationNoController.text
+              .trim(),
+
+          /// 🔥 LICENCE HEX
+          licence: licenceHex,
+
           flag: "I",
         );
 
-        final out = extractOutputMessage(result);
+        final out =
+        extractOutputMessage(result);
 
-        if (out.toLowerCase().contains('success')) {
-          LogFileManager.writeLog('registration successful');
+        if (out
+            .toLowerCase()
+            .contains('success')) {
+
+          try {
+
+            await MetaEventService
+                .trackDoctorRegistration();
+
+            print(
+                "doctorMETA EVENT SUCCESS");
+
+            await AnalyticsService
+                .logSignup(
+              method: "Doctor Registered",
+            );
+
+          } catch (e) {
+
+            print("META EVENT ERROR: $e");
+          }
+
+          LogFileManager.writeLog(
+              'registration successful');
+
           _showSuccessDialog();
-        } else if (out.toLowerCase().contains('exist')) {
-          LogFileManager.writeLog('registration exist');
-          _showToast(out, isError: false);
+
+        } else if (out
+            .toLowerCase()
+            .contains('exist')) {
+
+          LogFileManager.writeLog(
+              'registration exist');
+
+          _showToast(
+            out,
+            isError: false,
+          );
+
         } else {
+
           _showToast(out);
         }
       }
 
     } on TimeoutException {
-      _showToast("Registration timed out. Please try again");
-      LogFileManager.writeLog('Registration timed out. Please try again');
+
+      _showToast(
+          "Registration timed out. Please try again");
+
+      LogFileManager.writeLog(
+          'Registration timed out. Please try again');
 
     } on DioException catch (e) {
-      final msg = e.response?.data?.toString() ?? e.message ?? "Network error";
-      _showToast("Registration failed: $msg");
-      LogFileManager.writeLog('Registration failed dio exception'
-          ': $e');
+
+      final msg =
+          e.response?.data?.toString() ??
+              e.message ??
+              "Network error";
+
+      print(
+          "REGISTRATION ERROR RESPONSE: ${e.response?.data}");
+
+      print(
+          "REGISTRATION ERROR STATUS: ${e.response?.statusCode}");
+
+      _showToast(
+          "Registration failed: $msg");
+
+      LogFileManager.writeLog(
+          'Registration failed dio exception: $e');
 
     } catch (e) {
-      _showToast("Something went wrong. Please try again");
-      LogFileManager.writeLog('Registration failed: $e');
+
+      _showToast(
+          "Something went wrong. Please try again");
+
+      LogFileManager.writeLog(
+          'Registration failed: $e');
 
     } finally {
-      if (mounted) setState(() => _isSubmitting = false);
+
+      if (mounted) {
+        setState(
+                () => _isSubmitting = false);
+      }
     }
   }
 
@@ -1377,6 +1591,107 @@ Fluttertoast.showToast(msg: 'State & City auto-detected from PIN');
     );
   }
 
+  Future<void> _pickLicenceImage() async {
+    showModalBottomSheet(
+      context: context,
+      builder: (_) {
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+
+              ListTile(
+                leading: const Icon(Icons.camera_alt),
+                title: const Text("Take Photo"),
+                onTap: () {
+                  Navigator.pop(context);
+                  _getLicenceImage(ImageSource.camera);
+                },
+              ),
+
+              ListTile(
+                leading: const Icon(Icons.photo),
+                title: const Text("Choose from Gallery"),
+                onTap: () {
+                  Navigator.pop(context);
+                  _getLicenceImage(ImageSource.gallery);
+                },
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+
+
+  Future<void> _getLicenceImage(ImageSource source) async {
+    final picked = await ImagePicker().pickImage(
+      source: source,
+      imageQuality: 100,
+    );
+
+    if (picked == null) return;
+
+    File originalFile = File(picked.path);
+
+    try {
+      final dir = await getTemporaryDirectory();
+
+      final targetPath =
+          "${dir.path}/licence_${DateTime.now().millisecondsSinceEpoch}.jpg";
+
+      /// 🔥 ALWAYS RE-ENCODE IMAGE
+      final compressedFile =
+      await FlutterImageCompress.compressAndGetFile(
+        originalFile.absolute.path,
+        targetPath,
+
+        format: CompressFormat.jpeg,
+
+        quality: 80,
+        minWidth: 1280,
+        minHeight: 1280,
+      );
+
+      if (compressedFile == null) {
+        Fluttertoast.showToast(
+          msg: "Failed to process image",
+        );
+        return;
+      }
+
+      File finalFile = File(compressedFile.path);
+
+      int size = await finalFile.length();
+
+      print(
+        "Final licence size: ${(size / 1024 / 1024).toStringAsFixed(2)} MB",
+      );
+
+      /// ❌ TOO LARGE
+      if (size > 1024 * 1024) {
+        Fluttertoast.showToast(
+          msg: "Licence image must be under 1 MB",
+        );
+        return;
+      }
+
+      /// ✅ SAVE
+      setState(() {
+        _licenceImage = finalFile;
+      });
+
+    } catch (e) {
+      print("Licence image error: $e");
+
+      Fluttertoast.showToast(
+        msg: "Invalid image format",
+      );
+    }
+  }
+
   Widget _buildDoctorForm(Color inputFill, Color iconC, Color hintC) {
     return Column(
       children: [
@@ -1471,6 +1786,174 @@ Fluttertoast.showToast(msg: 'State & City auto-detected from PIN');
           iconC: iconC,
           hintC: hintC,
         ),
+
+        const SizedBox(height: 16),
+
+        /// REGISTRATION NUMBER
+        _input(
+          "Registration Number",
+          Icons.badge,
+          _registrationNoController,
+          fill: inputFill,
+          iconC: iconC,
+          hintC: hintC,
+        ),
+
+        const SizedBox(height: 16),
+
+        /// LICENCE IMAGE
+        Align(
+          alignment: Alignment.centerLeft,
+          child: Text(
+            "Doctor Licence",
+            style: TextStyle(
+              color: Colors.white,
+              fontWeight: FontWeight.w600,
+              fontSize: 16,
+            ),
+          ),
+        ),
+
+        const SizedBox(height: 10),
+
+        GestureDetector(
+          onTap: _pickLicenceImage,
+          child: Container(
+            width: double.infinity,
+            height: 80,
+            decoration: BoxDecoration(
+              color: Colors.white.withOpacity(0.08),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: Colors.white24,
+              ),
+            ),
+            child: _licenceImage != null
+                ? Padding(
+              padding: const EdgeInsets.all(10),
+              child: Row(
+                children: [
+
+                  /// SMALL PREVIEW
+                  FutureBuilder<Uint8List>(
+                    future: _licenceImage!.readAsBytes(),
+                    builder: (context, snapshot) {
+
+                      if (!snapshot.hasData) {
+                        return const SizedBox(
+                          width: 55,
+                          height: 55,
+                          child: Center(
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                            ),
+                          ),
+                        );
+                      }
+
+                      return /// SMALL PREVIEW
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(10),
+                          child: Image.file(
+                            _licenceImage!,
+                            width: 55,
+                            height: 55,
+                            fit: BoxFit.cover,
+
+                            errorBuilder: (_, __, ___) {
+                              return Container(
+                                width: 55,
+                                height: 55,
+                                decoration: BoxDecoration(
+                                  color: Colors.white10,
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: const Icon(
+                                  Icons.image_not_supported,
+                                  color: Colors.white70,
+                                ),
+                              );
+                            },
+                          ),
+                        );
+                    },
+                  ),
+
+                  const SizedBox(width: 8),
+
+                  /// TEXT
+                  const Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+
+                        Text(
+                          "Licence Uploaded",
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+
+                        SizedBox(height: 4),
+
+                        Text(
+                          "Tap to change image",
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: Colors.white70,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  /// SUCCESS ICON
+                  Padding(
+                    padding: EdgeInsets.only(left: 4),
+                    child: Icon(
+                      Icons.check_circle,
+                      color: Colors.green,
+                      size: 20,
+                    ),
+                  ),
+                ],//
+              ),
+            )
+                : Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: const [
+                Icon(
+                  Icons.upload_file,
+                  size: 20,
+                  color: Colors.white70,
+                ),
+                SizedBox(height: 10),
+                Text(
+                  "Upload Licence",
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 16,
+                  ),
+                ),
+                SizedBox(height: 5),
+                Text(
+                  "Camera or Gallery",
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 13,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+
+        const SizedBox(height: 10),
 
         // _multilineInput(
         //   "Clinic Address",
@@ -1671,6 +2154,8 @@ Fluttertoast.showToast(msg: 'State & City auto-detected from PIN');
           ),
         ],
 
+        const SizedBox(height: 10),
+
         _passwordField(
           "Password",
           _passwordController,
@@ -1745,25 +2230,7 @@ Fluttertoast.showToast(msg: 'State & City auto-detected from PIN');
     );
   }
 
-  String _scheduleSummary() {
 
-    if (workingDays.isEmpty || startTime == null || endTime == null) {
-      return "Tap to enter schedule details";
-    }
-    return "${workingDays.join(', ')} | "
-        "${startTime!.format(context)} - ${endTime!.format(context)} | "
-        "$slotDuration min";
-  }
-  Widget _workingDaysTile() {
-    return ListTile(
-      title: const Text("Working Days"),
-      subtitle: Text(
-        workingDays.isEmpty ? "Select days" : workingDays.join(", "),
-      ),
-      trailing: const Icon(Icons.edit),
-      onTap: () => _selectWorkingDays(context),
-    );
-  }
 
   void _selectWorkingDays(BuildContext context) {
     final days = [
@@ -1806,142 +2273,7 @@ Fluttertoast.showToast(msg: 'State & City auto-detected from PIN');
       },
     );
   }
-  Widget _workingHoursTile() {
-    return ListTile(
-      title: const Text("Working Hours"),
-      subtitle: Text(
-        (startTime == null || endTime == null)
-            ? "Select time"
-            : "${startTime!.format(context)} - ${endTime!.format(context)}",
-      ),
-      trailing: const Icon(Icons.access_time),
-      onTap: () async {
-        final s = await showTimePicker(
-          context: context,
-          initialTime: TimeOfDay.now(),
-        );
-        if (s == null) return;
 
-        final e = await showTimePicker(
-          context: context,
-          initialTime: s,
-        );
-        if (e == null) return;
-
-        setState(() {
-          startTime = s;
-          endTime = e;
-        });
-      },
-    );
-  }
-
-  Widget _slotDurationTile() {
-    return ListTile(
-      title: const Text("Slot Duration"),
-      subtitle: Text("$slotDuration min"),
-      trailing: const Icon(Icons.timer),
-      onTap: () {
-        showDialog(
-          context: context,
-          builder: (_) {
-            int temp = slotDuration;
-
-            return AlertDialog(
-              title: const Text("Slot Duration"),
-              content: Row(
-                children: [
-                  Expanded(
-                    child: TextFormField(
-                      initialValue: temp.toString(),
-                      keyboardType: TextInputType.number,
-                      onChanged: (v) {
-                        final val = int.tryParse(v) ?? 30;
-                        temp = val.clamp(30, 60);
-                      },
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  const Text("min"),
-                ],
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text("CANCEL"),
-                ),
-                ElevatedButton(
-                  onPressed: () {
-                    setState(() => slotDuration = temp);
-                    Navigator.pop(context);
-                  },
-                  child: const Text("OK"),
-                ),
-              ],
-            );
-          },
-        );
-      },
-    );
-  }
-  Widget _lunchTile() {
-    return ListTile(
-      title: const Text("Lunch Break"),
-      subtitle: Text(
-        (lunchStart == null || lunchEnd == null)
-            ? "Optional"
-            : "${lunchStart!.format(context)} - ${lunchEnd!.format(context)}",
-      ),
-      trailing: const Icon(Icons.restaurant),
-      onTap: () async {
-        final s = await showTimePicker(
-          context: context,
-          initialTime: TimeOfDay.now(),
-        );
-        if (s == null) return;
-
-        final e = await showTimePicker(
-          context: context,
-          initialTime: s,
-        );
-        if (e == null) return;
-
-        setState(() {
-          lunchStart = s;
-          lunchEnd = e;
-        });
-      },
-    );
-  }
-
-
-  Future<String> _reverseGeocodeLatLng(double lat, double lng) async {
-    try {
-      final uri = Uri.parse(
-        "https://nominatim.openstreetmap.org/reverse"
-            "?format=json"
-            "&lat=$lat"
-            "&lon=$lng",
-      );
-
-      final response = await Dio().get(
-        uri.toString(),
-        options: Options(
-          headers: {
-            "User-Agent": "pet-alert-app", // REQUIRED by Nominatim
-          },
-        ),
-      );
-
-      if (response.data != null && response.data['display_name'] != null) {
-        return response.data['display_name'];
-      }
-    } catch (e) {
-      LogFileManager.writeLog("Reverse geocoding failed: $e");
-    }
-
-    return "Selected clinic location";
-  }
 
 
   Future<void> pickCity() async {

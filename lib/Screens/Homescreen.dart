@@ -3,23 +3,24 @@ import 'dart:async';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:lottie/lottie.dart';
 import 'package:pet_alert/Screens/Petregistration_screen.dart';
 import 'package:pet_alert/Screens/lostpet_screen.dart';
 import 'package:pet_alert/Screens/pet_details.dart';
 import 'package:provider/provider.dart';
 
+
+import '../AI/screen/ai_bubble.dart';
+import '../AI/screen/ai_chatscreen.dart';
 import '../api/alert_service.dart';
 import '../api/owner_details_service.dart';
 import '../api/pet_info_service.dart';
-import '../service/PetCacheManager.dart';
-import '../service/log_file_manager.dart';
+import '../service/microchipAd.dart';
 import '../session_manager.dart';
-import 'OwnerProfileScreen.dart';
 import '../theme_notifier.dart';
 import 'alert_notifications.dart';
 import 'foundpet_screen.dart';
@@ -32,7 +33,6 @@ class Homescreen extends StatefulWidget {
 ///new
 class Homescreenstate extends State<Homescreen>
     with SingleTickerProviderStateMixin
-
 {
   late final AnimationController _pulseController;
 
@@ -48,8 +48,6 @@ class Homescreenstate extends State<Homescreen>
   int _alertCount = 0;
   bool _showAlertDot = false;
   bool _shownAlertBanner = false;
-
-
 
   String _ownerName = "";
   bool _isLoadingOwnerName = true;
@@ -74,19 +72,6 @@ class Homescreenstate extends State<Homescreen>
     },
   ];
 
-
-  @override
-  // void initState() {
-  //   super.initState();
-  //   _pulseController = AnimationController(
-  //     vsync: this,
-  //     duration: const Duration(milliseconds: 1400),
-  //     lowerBound: 0.0,
-  //     upperBound: 0.06,
-  //   )..repeat(reverse: true);
-  //   intializedata();
-  //   _loadOwnerNameSmart();
-  // }
   @override
   void initState() {
     super.initState();
@@ -104,12 +89,7 @@ class Homescreenstate extends State<Homescreen>
     // 🔥 START AUTO SLIDE AFTER UI IS READY
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _startBannerAutoSlide();
-      // if (_alertCount > 0 && !_shownAlertBanner) {
-      //   _shownAlertBanner = true;
-      //   _showAlertBanner(context);
-      // }
     });
-
   }
   void _showAlertBanner(BuildContext context) {
     final overlay = Overlay.of(context);
@@ -195,6 +175,50 @@ class Homescreenstate extends State<Homescreen>
     });
   }
 
+  Future<void> _showMicrochipAdIfRequired() async {
+    // Wait until pet details are loaded
+    if (isPetLoading) {
+      return;
+    }
+
+    // No pets -> show the ad
+    if (petsFromAPI.isEmpty) {
+      _displayMicrochipAd();
+      return;
+    }
+
+    // Check if ANY pet has a microchip
+    final bool hasMicrochip = petsFromAPI.any((pet) {
+      final microchip = pet["Microchip"];
+
+      return microchip != null &&
+          microchip.toString().trim().isNotEmpty;
+    });
+
+    debugPrint("🐾 Microchip check:");
+    debugPrint("   Pets count: ${petsFromAPI.length}");
+    debugPrint("   Has microchip: $hasMicrochip");
+
+    // Show advertisement ONLY if no pet has a microchip
+    if (!hasMicrochip) {
+      _displayMicrochipAd();
+    }
+  }
+
+  void _displayMicrochipAd() {
+    if (!mounted) return;
+
+    Future.delayed(const Duration(seconds: 1), () {
+      if (!mounted) return;
+
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => const MicrochipAdPopup(),
+      );
+    });
+  }
+
 
   List<Map<String, dynamic>> _sortLostPetsLast(List<Map<String, dynamic>> pets) {
     final active = <Map<String, dynamic>>[];
@@ -240,10 +264,15 @@ class Homescreenstate extends State<Homescreen>
           details["fullName"] ??
               details["FullName"] ??
               "";
+      final ownernumber = details["mobileNo"] ?? details["MobileNo"] ?? '';
 
       // 3️⃣ Save to pref
       if (apiName.trim().isNotEmpty) {
         await SessionManager.saveOwnerName(apiName);
+      }
+      print("mobilenumber $ownernumber");
+      if(ownernumber.trim().isNotEmpty){
+        await SessionManager.savemobilenumber(ownernumber);
       }
 
       if (!mounted) return;
@@ -264,6 +293,9 @@ class Homescreenstate extends State<Homescreen>
     await _loadUserName();
     await _loadPetDetails();
     await _loadAlertCount();
+
+    await _showMicrochipAdIfRequired();
+
     // _startBannerAutoSlide();
 
   }
@@ -961,24 +993,29 @@ class Homescreenstate extends State<Homescreen>
               child: CircleAvatar(
                 radius: 50,
 
-                // 🔥 AVATAR BG COLOR
                 backgroundColor: isLostPet
                     ? Colors.red.shade100
                     : isDark
                     ? Colors.grey[800]
                     : Colors.grey[300],
 
-                backgroundImage: pet["Photo"] != null && pet["Photo"] != ""
-                    ? MemoryImage(
-                  hexStringToUint8List(pet["Photo"].toString()),
+                backgroundImage:
+                pet["Photo"] != null &&
+                    pet["Photo"].toString().isNotEmpty
+                    ? CachedNetworkImageProvider(
+                  pet["Photo"].toString(),
                 )
                     : null,
 
-                child: pet["Photo"] == null || pet["Photo"] == ""
+                child:
+                pet["Photo"] == null ||
+                    pet["Photo"].toString().isEmpty
                     ? Icon(
                   Icons.pets,
                   size: 48,
-                  color: isLostPet ? Colors.red : secondaryText,
+                  color: isLostPet
+                      ? Colors.red
+                      : secondaryText,
                 )
                     : null,
               ),
@@ -1060,125 +1097,10 @@ class Homescreenstate extends State<Homescreen>
     );
   }
 
-  Uint8List? hexToBytesSafe(String? hex, {bool trySalvage = true}) {
-    if (hex == null || hex.trim().isEmpty) return null;
-    var s = hex
-        .trim()
-        .replaceAll(RegExp(r'\s+'), '')
-        .replaceAll(RegExp(r'0x', caseSensitive: false), '');
-    if (s.isEmpty) return null;
-    // if odd length, try prepending a '0'
-    if (s.length % 2 != 0) {
-      s = '0' + s; // best-effort
-    }
-    try {
-      final bytes = Uint8List(s.length ~/ 2);
-      for (int i = 0; i < s.length; i += 2) {
-        bytes[i ~/ 2] = int.parse(s.substring(i, i + 2), radix: 16);
-      }
 
-      // salvage: if JPEG start but missing EOI, append 0xD9
-      if (trySalvage &&
-          bytes.length >= 2 &&
-          bytes[0] == 0xFF &&
-          bytes[1] == 0xD8) {
-        final endsWithEoi =
-            bytes.length >= 2 &&
-            bytes[bytes.length - 2] == 0xFF &&
-            bytes[bytes.length - 1] == 0xD9;
-        if (!endsWithEoi) {
-          final fixed = Uint8List(bytes.length + 2);
-          fixed.setRange(0, bytes.length, bytes);
-          fixed[fixed.length - 2] = 0xFF;
-          fixed[fixed.length - 1] = 0xD9;
-          return fixed;
-        }
-      }
 
-      return bytes;
-    } catch (e) {
-      debugPrint('hexToBytesSafe parse failed: $e');
-      return null;
-    }
-  }
 
-  // quick header checks
-  bool _looksLikeJpeg(Uint8List b) =>
-      b.length >= 2 && b[0] == 0xFF && b[1] == 0xD8;
-
-  bool _looksLikePng(Uint8List b) =>
-      b.length >= 8 &&
-      b[0] == 0x89 &&
-      b[1] == 0x50 &&
-      b[2] == 0x4E &&
-      b[3] == 0x47 &&
-      b[4] == 0x0D &&
-      b[5] == 0x0A &&
-      b[6] == 0x1A &&
-      b[7] == 0x0A;
-
-  // extra heuristic to reject tiny/truncated blobs
-  bool _seemsValidImageBytes(Uint8List bytes) {
-    if (bytes.isEmpty) return false;
-    if (_looksLikePng(bytes)) {
-      return bytes.length > 200; // require >200 bytes for PNG (tweak as needed)
-    }
-    if (_looksLikeJpeg(bytes)) {
-      return bytes.length >
-          512; // require >512 bytes for JPEG thumbnails (tweak)
-    }
-    return false;
-  }
-
-  // placeholder widget used when bytes invalid
-  Widget _imagePlaceholder(double? width, double? height, Color? tint) {
-    return Container(
-      width: width,
-      height: height,
-      color: tint == null ? Colors.grey.shade300 : tint.withOpacity(.12),
-      child: Center(child: Icon(Icons.pets, size: 36, color: Colors.white70)),
-    );
-  }
-
-  // safe Image widget that first validates bytes
-  Widget safeImageFromHex(
-    String? hex, {
-    double? width,
-    double? height,
-    BoxFit fit = BoxFit.cover,
-    int? cacheWidth,
-    int? cacheHeight,
-    Color? placeholderTint,
-  }) {
-    try {
-      final bytes = hexToBytesSafe(hex);
-      if (bytes == null || !_seemsValidImageBytes(bytes)) {
-        debugPrint(
-          'safeImageFromHex: invalid bytes or too small (len=${bytes?.length ?? 0})',
-        );
-        return _imagePlaceholder(width, height, placeholderTint);
-      }
-
-      return Image.memory(
-        bytes,
-        width: width,
-        height: height,
-        fit: fit,
-        gaplessPlayback: false,
-        cacheWidth: cacheWidth,
-        cacheHeight: cacheHeight,
-        errorBuilder: (ctx, error, stack) {
-          debugPrint('Image.memory decode failed: $error');
-          return _imagePlaceholder(width, height, placeholderTint);
-        },
-      );
-    } catch (e) {
-      debugPrint('safeImageFromHex exception: $e');
-      return _imagePlaceholder(width, height, placeholderTint);
-    }
-  }
-
-  Uint8List hexToBytes(String hex) {
+  Uint8List hexToBytes(String hex) {//
     hex = hex.replaceAll(" ", "");
     return Uint8List.fromList([
       for (int i = 0; i < hex.length; i += 2)
@@ -1404,7 +1326,7 @@ class Homescreenstate extends State<Homescreen>
           ),
         ],
       ),
-      body: SizedBox.expand(
+     /* body: SizedBox.expand(
         child: Container(
           decoration: BoxDecoration(gradient: backgroundGradient),
           child: SafeArea(
@@ -1420,17 +1342,6 @@ class Homescreenstate extends State<Homescreen>
                     shadowColor,
                   ),
                   _buildBanner(primaryText, secondaryText, isDark),
-                  // Padding(
-                  //   padding: const EdgeInsets.symmetric(horizontal: 20),
-                  //   child: Text(
-                  //     "Total Register",
-                  //     style: TextStyle(
-                  //       fontSize: 18,
-                  //       fontWeight: FontWeight.w700,//
-                  //       color: primaryText,
-                  //     ),
-                  //   ),
-                  // ),
                   _buildPetsList(
                     cardColor,
                     primaryText,
@@ -1464,6 +1375,88 @@ class Homescreenstate extends State<Homescreen>
             ),
           ),
         ),
+      ),*/
+      body: Stack(
+        children: [
+          SizedBox.expand(
+            child: Container(
+              decoration: BoxDecoration(gradient: backgroundGradient),
+              child: SafeArea(
+                child: SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const SizedBox(height: 18),
+                      _buildHeader(
+                        primaryText,
+                        secondaryText,
+                        panelColor,
+                        shadowColor,
+                      ),
+                      _buildBanner(primaryText, secondaryText, isDark),
+                      _buildPetsList(
+                        cardColor,
+                        primaryText,
+                        secondaryText,
+                        shadowColor,
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 20),
+                        child: Text(
+                          "Overview",
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w700,
+                            color: primaryText,
+                          ),
+                        ),
+                      ),
+                      _buildStatsRow(
+                        panelColor,
+                        primaryText,
+                        secondaryText,
+                        accent,
+                        shadowColor,
+                        petsFromAPI.length,
+                      ),
+                      _buildLostFoundCards(primaryText, shadowColor),
+                      const SizedBox(height: 24),
+                      const SizedBox(height: 100),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+
+          /// AI Bubble
+          Positioned(
+            bottom: 95,
+            right: 20,
+            child: AIAssistantBubble(
+              onTap: () {
+                if (petsFromAPI.isEmpty) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text("Please add a pet first."),
+                    ),
+                  );
+                  return;
+                }
+
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => AIPetAssistantScreen(
+                      pets: petsFromAPI,
+                      selectedPet: petsFromAPI.first,
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -1554,32 +1547,14 @@ class Homescreenstate extends State<Homescreen>
     if (!mounted) return;
 
     try {
-      // 🔥 If forcing API, clear UI instantly
+      // 🔥 Clear UI instantly if refresh
       if (forceApi) {
         setState(() {
-          petsFromAPI = [];      // remove old data immediately
-          isPetLoading = true;   // show shimmer immediately
+          petsFromAPI = [];
+          isPetLoading = true;
         });
       }
 
-      // 🔹 Load cache ONLY if not forcing API
-      if (!forceApi) {
-        final cachedPets = await PetCacheManager.loadPets();
-
-        if (cachedPets != null && cachedPets.isNotEmpty) {
-          if (!mounted) return;
-
-          setState(() {
-            petsFromAPI = _sortLostPetsLast(cachedPets);
-            isPetLoading = false;
-          });
-
-          debugPrint("⚡ Pets loaded from cache");
-          return; // stop here
-        }
-      }
-
-      // 🔹 API CALL
       setState(() => isPetLoading = true);
 
       final ownerIdStr = user["ownerID"];
@@ -1590,13 +1565,12 @@ class Homescreenstate extends State<Homescreen>
         return;
       }
 
+      // 🔥 ALWAYS LOAD FROM API
       final petList =
       await PetListService().getPetsByOwnerID(ownerID);
 
       final sortedPets =
       _sortLostPetsLast(List<Map<String, dynamic>>.from(petList));
-
-      await PetCacheManager.savePets(sortedPets);
 
       if (!mounted) return;
 
@@ -1611,6 +1585,7 @@ class Homescreenstate extends State<Homescreen>
 
       if (!retry) {
         await Future.delayed(const Duration(milliseconds: 800));
+
         return _loadPetDetails(
           retry: true,
           forceApi: forceApi,
@@ -1618,6 +1593,7 @@ class Homescreenstate extends State<Homescreen>
       }
 
       _showToast("Unable to load pets");
+
     } finally {
       if (mounted) {
         setState(() => isPetLoading = false);
@@ -1625,66 +1601,11 @@ class Homescreenstate extends State<Homescreen>
     }
   }
 
-
-
   int get lostPetCount {
     return petsFromAPI.where((pet) {
       final status = pet["Status"]?.toString().toUpperCase();
       return status == "L"; // L = Lost
     }).length;
   }
-
-
-
-
-  Uint8List hexStringToUint8List(String hexString) {
-    try {
-      // Remove any whitespace and clean the string
-      hexString = hexString.trim();
-
-      // Remove any prefix like "0x" or "#"
-      if (hexString.startsWith('0x') || hexString.startsWith('0X')) {
-        hexString = hexString.substring(2);
-      }
-      if (hexString.startsWith('#')) {
-        hexString = hexString.substring(1);
-      }
-
-      // If string is empty or null after cleaning, return empty Uint8List
-      if (hexString.isEmpty) {
-        return Uint8List(0);
-      }
-
-      // Make sure hex string has even length (2 chars per byte)
-      if (hexString.length % 2 != 0) {
-        hexString = '0' + hexString; // Pad with leading zero
-      }
-
-      // Create Uint8List
-      final length = hexString.length ~/ 2;
-      final bytes = Uint8List(length);
-
-      for (int i = 0; i < length; i++) {
-        final start = i * 2;
-        final hexByte = hexString.substring(start, start + 2);
-        final byte = int.parse(hexByte, radix: 16);
-
-        // Handle invalid hex characters
-        if (byte.isNaN) {
-          throw FormatException('Invalid hex character in string: $hexByte');
-        }
-
-        bytes[i] = byte;
-      }
-
-      return bytes;
-    } catch (e) {
-      print('Error converting hex to Uint8List: $e');
-      return Uint8List(0); // Return empty byte array on error
-    }
-  }
-
-  Future<void> allbookinginfo() async {
-    Fluttertoast.showToast(msg: 'underdevelopment');
-  }
 }
+

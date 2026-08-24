@@ -48,8 +48,6 @@ class _DoctorPetListScreenState extends State<DoctorPetListScreen> {
   List<Map<String, dynamic>> _allPets = [];
   List<Map<String, dynamic>> _filteredPets = [];
 
-  // 🔥 Image cache for lazy loading
-  final Map<int, Uint8List?> _petImageCache = {};
 
   bool _loadAttempted = false;
   static const Duration _petLoadTimeout = Duration(seconds: 20);
@@ -173,35 +171,6 @@ class _DoctorPetListScreenState extends State<DoctorPetListScreen> {
   //     return null;
   //   }
   // }
-  Uint8List? _getPetImage(Map<String, dynamic> pet) {
-    final int petId = pet["PetID"] ?? pet.hashCode;
-
-    // already decoded
-    if (_petImageCache.containsKey(petId)) {
-      return _petImageCache[petId];
-    }
-
-    final String hex = pet["Photo"] ?? "";
-    if (hex.isEmpty) {
-      _petImageCache[petId] = null;
-      return null;
-    }
-
-    // mark as loading (avoid duplicate decode)
-    _petImageCache[petId] = null;
-
-    // 🚀 decode in background isolate
-    compute(decodeHexImage, hex).then((bytes) {
-      if (!mounted) return;
-
-      setState(() {
-        _petImageCache[petId] = bytes;
-      });
-    });
-
-    // return placeholder now
-    return null;
-  }
 
   // ---------------- BUILD ----------------
   @override
@@ -224,7 +193,7 @@ class _DoctorPetListScreenState extends State<DoctorPetListScreen> {
               style: const TextStyle(
                 fontWeight: FontWeight.w700,
                 fontSize: 20,
-              ),
+              ),//
             ),
           ),
         ),
@@ -382,7 +351,7 @@ class _DoctorPetListScreenState extends State<DoctorPetListScreen> {
   // ---------------- PET CARD ----------------
   Widget _animatedPetCard(
       Map<String, dynamic> pet, bool isDark, int index) {
-    final petImage = _getPetImage(pet);
+    final photoUrl = (pet["Photo"] ?? "").toString();
     final petName = pet["PetName"] ?? "";
 
     return TweenAnimationBuilder<double>(
@@ -430,11 +399,18 @@ class _DoctorPetListScreenState extends State<DoctorPetListScreen> {
               CircleAvatar(
                 radius: 60,
                 backgroundColor: Colors.blue,
+
                 backgroundImage:
-                petImage != null ? MemoryImage(petImage) : null,
-                child: petImage == null
-                    ? const Icon(Icons.pets,
-                    size: 40, color: Colors.white)
+                photoUrl.isNotEmpty
+                    ? NetworkImage(photoUrl)
+                    : null,
+
+                child: photoUrl.isEmpty
+                    ? const Icon(
+                  Icons.pets,
+                  size: 40,
+                  color: Colors.white,
+                )
                     : null,
               ),
               const SizedBox(height: 12),

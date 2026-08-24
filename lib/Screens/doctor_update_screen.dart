@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -11,6 +12,7 @@ import 'package:fluttertoast/fluttertoast.dart';
 import 'package:geocoding/geocoding.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:shimmer/shimmer.dart';
 
@@ -21,6 +23,7 @@ import '../api/state_service.dart';
 import '../service/log_file_manager.dart';
 import '../session_manager.dart';
 import '../theme_notifier.dart';
+
 //again
 class DoctorProfileUpdatePage extends StatefulWidget {
   final String email;
@@ -32,15 +35,14 @@ class DoctorProfileUpdatePage extends StatefulWidget {
       _DoctorProfileUpdatePageState();
 }
 
-class _DoctorProfileUpdatePageState extends State<DoctorProfileUpdatePage> with SingleTickerProviderStateMixin
-{
+class _DoctorProfileUpdatePageState extends State<DoctorProfileUpdatePage>
+    with SingleTickerProviderStateMixin {
   final _formKey = GlobalKey<FormState>();
 
   bool _loading = true;
   bool _submitting = false;
   bool _isEditing = false;
 
-  Uint8List? petPhoto;
   File? _petImage;
 
   int? _doctorId;
@@ -48,7 +50,7 @@ class _DoctorProfileUpdatePageState extends State<DoctorProfileUpdatePage> with 
   String _gender = "M";
   bool _mapReady = false;
 
-
+  String? _photoUrl;
 
   double? _clinicLat;
   double? _clinicLng;
@@ -57,10 +59,11 @@ class _DoctorProfileUpdatePageState extends State<DoctorProfileUpdatePage> with 
   bool _mapExpanded = false;
   bool _locationConfirmed = false;
 
+  String _existingPhoto = "";
+
   GoogleMapController? _mapController;
   final TextEditingController _mapSearchController = TextEditingController();
   bool _isSearchingPlace = false;
-
 
   // ---------------- CONTROLLERS ----------------
   final nameCtrl = TextEditingController();
@@ -86,10 +89,8 @@ class _DoctorProfileUpdatePageState extends State<DoctorProfileUpdatePage> with 
   String? _selectedCity;
 
   LatLng? _previewLatLng;
+
   // 🔥 NEW
-
-
-
 
   @override
   void initState() {
@@ -97,7 +98,6 @@ class _DoctorProfileUpdatePageState extends State<DoctorProfileUpdatePage> with 
     _fetchDoctor();
     _loadStates();
   }
-
 
   Future<void> _loadStates() async {
     try {
@@ -107,7 +107,6 @@ class _DoctorProfileUpdatePageState extends State<DoctorProfileUpdatePage> with 
     } catch (e) {
       _showToast("Failed to load states");
       LogFileManager.writeLog('Loading state error $e');
-
     } finally {
       setState(() => loadingStates = false);
     }
@@ -151,8 +150,9 @@ class _DoctorProfileUpdatePageState extends State<DoctorProfileUpdatePage> with 
   // ---------------- FETCH DOCTOR ----------------
   Future<void> _fetchDoctor() async {
     try {
-      final doctor =
-      await DoctorProfileService().getDoctorByEmail(email: widget.email);
+      final doctor = await DoctorProfileService().getDoctorByEmail(
+        email: widget.email,
+      );
 
       if (doctor == null) {
         Fluttertoast.showToast(msg: "Doctor not found");
@@ -169,20 +169,20 @@ class _DoctorProfileUpdatePageState extends State<DoctorProfileUpdatePage> with 
       experienceCtrl.text = doctor["Experience"]?.toString() ?? "";
       _gender = doctor["Gender"] ?? "M";
       _existingPassword = doctor["Password"] ?? "";
-      _selectedState = doctor["State"];   // exact key from API
+      _selectedState = doctor["State"]; // exact key from API
       _selectedCity = doctor["City"];
       final phone = doctor["PhoneNumber"]?.toString().trim() ?? "";
       phoneCtrl.text = phone.isEmpty ? "N/A" : phone;
       //phoneCtrl.text = doctor["PhoneNumber"] ?? "N/A";
 
-
       if (_selectedState != null && _selectedState!.isNotEmpty) {
         await _loadCities();
       }
 
-
       if ((doctor["Photo"] ?? "").toString().isNotEmpty) {
-        petPhoto = _hexToBytes(doctor["Photo"]);
+        _existingPhoto = doctor["Photo"] ?? "";
+        _photoUrl =
+            "${doctor["Photo"]}?t=${DateTime.now().millisecondsSinceEpoch}";
       }
 
       _clinicLat = doctor["Latitude"] != null
@@ -200,50 +200,139 @@ class _DoctorProfileUpdatePageState extends State<DoctorProfileUpdatePage> with 
       if (_clinicLat != null && _clinicLng != null && _mapController != null) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           _mapController!.animateCamera(
-            CameraUpdate.newLatLngZoom(
-              LatLng(_clinicLat!, _clinicLng!),
-              16,
-            ),
+            CameraUpdate.newLatLngZoom(LatLng(_clinicLat!, _clinicLng!), 16),
           );
         });
       }
-
-
     } finally {
       if (mounted) setState(() => _loading = false);
     }
-  }
-
-  Uint8List _hexToBytes(String hex) {
-    hex = hex.replaceAll(" ", "");
-    return Uint8List.fromList([
-      for (int i = 0; i < hex.length; i += 2)
-        int.parse(hex.substring(i, i + 2), radix: 16),
-    ]);
   }
 
   // ---------------- IMAGE PICKER ----------------
   Future<void> pickImage() async {
     if (!_isEditing) return;
 
-    final picked =
-    await ImagePicker().pickImage(source: ImageSource.gallery);
-    if (picked == null) return;
+    showModalBottomSheet(
+      context: context,
+      builder: (_) {
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const Icon(Icons.camera_alt),
+                title: const Text("Take Photo"),
+                onTap: () {
+                  Navigator.pop(context);
+                  _getImage(ImageSource.camera);
+                },
+              ),
 
-    final file = File(picked.path);
-    final size = await file.length();
+              ListTile(
+                leading: const Icon(Icons.photo),
+                title: const Text("Choose from Gallery"),
+                onTap: () {
+                  Navigator.pop(context);
+                  _getImage(ImageSource.gallery);
+                },
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
 
-    if (size > 3 * 1024 * 1024) {
-      Fluttertoast.showToast(msg: "Image must be 3 MB or less");
-      return;
+  Future<void> _getImage(ImageSource source) async {
+    try {
+      final picked = await ImagePicker().pickImage(
+        source: source,
+        imageQuality: 100,
+      );
+
+      if (picked == null) return;
+
+      File file = File(picked.path);
+
+      int originalSize = await file.length();
+
+      print(
+        "Original size: "
+        "${(originalSize / 1024 / 1024).toStringAsFixed(2)} MB",
+      );
+
+      /// 🔥 ALWAYS RE-ENCODE TO JPG
+      final dir = await getTemporaryDirectory();
+
+      final targetPath =
+          "${dir.path}/${DateTime.now().millisecondsSinceEpoch}.jpg";
+
+      final compressedFile = await FlutterImageCompress.compressAndGetFile(
+        file.absolute.path,
+        targetPath,
+
+        /// 🔥 IMPORTANT
+        format: CompressFormat.jpeg,
+
+        /// QUALITY
+        quality: 85,
+
+        /// SAFE SIZE
+        minWidth: 1080,
+        minHeight: 1080,
+      );
+
+      if (compressedFile == null) {
+        Fluttertoast.showToast(msg: "Image processing failed");
+        return;
+      }
+
+      file = File(compressedFile.path);
+
+      int finalSize = await file.length();
+
+      print(
+        "Processed size: "
+        "${(finalSize / 1024 / 1024).toStringAsFixed(2)} MB",
+      );
+
+      /// ❌ STILL TOO LARGE
+      if (finalSize > 3 * 1024 * 1024) {
+        Fluttertoast.showToast(msg: "Image too large");
+        return;
+      }
+
+      /// ✅ SAVE IMAGE
+      setState(() {
+        _petImage = file;
+      });
+    } catch (e) {
+      print("IMAGE PICK ERROR: $e");
+
+      Fluttertoast.showToast(msg: "Failed to load image");
     }
-
-    setState(() => _petImage = file);
   }
 
   Future<String> _imageToHex(File image) async {
     final bytes = await image.readAsBytes();
     return bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+  }
+
+  Future<String> _networkImageToHex(String imageUrl) async {
+    try {
+      final response = await Dio().get(
+        imageUrl,
+        options: Options(responseType: ResponseType.bytes),
+      );
+
+      final Uint8List bytes = Uint8List.fromList(response.data);
+
+      return bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+    } catch (e) {
+      debugPrint("HEX convert error: $e");
+      return "";
+    }
   }
 
   Future<void> _submit() async {
@@ -252,60 +341,68 @@ class _DoctorProfileUpdatePageState extends State<DoctorProfileUpdatePage> with 
 
     if (_isEditing &&
         (!_locationConfirmed || _clinicLat == null || _clinicLng == null)) {
-      Fluttertoast.showToast(
-          msg: "Please select clinic location on map");
+      Fluttertoast.showToast(msg: "Please select clinic location on map");
       setState(() => _submitting = false);
       return;
     }
 
-    setState(() => _submitting = true);
-    final devicetoken = SessionManager.fetchFCMToken();
+    setState(() => _submitting = true); //
+    final devicetoken = await FirebaseMessaging.instance.getToken();
     print("device token doctor update $devicetoken");
     try {
-      final photoHex = _petImage != null
-          ? await _imageToHex(_petImage!)
-          : petPhoto != null
-          ? petPhoto!.map((b) => b.toRadixString(16).padLeft(2, '0')).join()
-          : "";
+      String photoHex = "";
 
+      if (_petImage != null) {
+        // ✅ New image selected
+        photoHex = await _imageToHex(_petImage!);
+      } else if (_photoUrl != null && _photoUrl!.isNotEmpty) {
+        // ✅ Convert OLD NETWORK IMAGE to HEX
+        photoHex = await _networkImageToHex(_photoUrl!);
+      } //
       await DoctorRegistrationService().updateDoctor(
         doctorId: _doctorId!,
         doctorName: nameCtrl.text.trim(),
+        //
         mobileNo: mobileCtrl.text.trim(),
         email: emailCtrl.text.trim(),
         gender: _gender,
-       // clinicAddress: _clinicSelectedAddress ?? clinicCtrl.text.trim(),
+
         clinicAddress: clinicCtrl.text.trim(),
+
         zipCode: zipCtrl.text.trim(),
         city: _selectedCity ?? "",
         state: _selectedState ?? "",
-        photo: photoHex,
-        experience: experienceCtrl.text.trim(),
-        password: _existingPassword,
-        latitude: _clinicLat?.toString() ?? "",
-    longitude: _clinicLng?.toString() ?? "",
-        phoneNo: phoneCtrl.text.trim() == "N/A"
-            ? ""
-            : phoneCtrl.text.trim(),
-       devicetoken:devicetoken.toString()
-       // phoneNo: phoneCtrl.text.trim(),
 
+        photo: photoHex,
+
+        experience: experienceCtrl.text.trim(),
+
+        password: _existingPassword,
+
+        latitude: _clinicLat?.toString() ?? "",
+        longitude: _clinicLng?.toString() ?? "",
+
+        phoneNo: phoneCtrl.text.trim() == "N/A" ? "" : phoneCtrl.text.trim(),
+
+        devicetoken: devicetoken.toString(),
       );
 
       // ✅ SUCCESS UX
       Fluttertoast.showToast(msg: "Profile updated successfully");
 
       setState(() {
-        _isEditing = false;     // 🔒 exit edit mode
-        _petImage = null;       // optional: clear temp image
-      });
+        _isEditing = false;
 
+        _petImage = null;
+      });
+      Navigator.pop(context, {"updated": true});
     } catch (e) {
       Fluttertoast.showToast(msg: "Update failed");
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
   }
+
   Widget _shimmerBox({
     double height = 16,
     double width = double.infinity,
@@ -384,7 +481,7 @@ class _DoctorProfileUpdatePageState extends State<DoctorProfileUpdatePage> with 
     final chosen = await _showSearchableModal<String>(
       states,
       "Select State",
-          (s) => s,
+      (s) => s,
     );
 
     if (chosen != null) {
@@ -397,6 +494,7 @@ class _DoctorProfileUpdatePageState extends State<DoctorProfileUpdatePage> with 
       await _loadCities();
     }
   }
+
   Future<void> pickCity() async {
     if (!_isEditing) return;
 
@@ -408,7 +506,7 @@ class _DoctorProfileUpdatePageState extends State<DoctorProfileUpdatePage> with 
     final chosen = await _showSearchableModal<String>(
       cities,
       "Select City",
-          (c) => c,
+      (c) => c,
     );
 
     if (chosen != null) {
@@ -417,10 +515,10 @@ class _DoctorProfileUpdatePageState extends State<DoctorProfileUpdatePage> with 
   }
 
   Future<T?> _showSearchableModal<T>(
-      List<T> items,
-      String title,
-      String Function(T) label,
-      ) {
+    List<T> items,
+    String title,
+    String Function(T) label,
+  ) {
     return showModalBottomSheet<T>(
       context: context,
       isScrollControlled: true,
@@ -494,8 +592,6 @@ class _DoctorProfileUpdatePageState extends State<DoctorProfileUpdatePage> with 
     );
   }
 
-
-
   // ---------------- UI ----------------
   @override
   Widget build(BuildContext context) {
@@ -521,7 +617,10 @@ class _DoctorProfileUpdatePageState extends State<DoctorProfileUpdatePage> with 
         child: Scaffold(
           backgroundColor: Colors.transparent,
           appBar: AppBar(
-            title: const Text("DOCTOR PROFILE",style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 18),),
+            title: const Text(
+              "DOCTOR PROFILE",
+              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 18),
+            ),
             backgroundColor: Colors.transparent,
             elevation: 0,
             centerTitle: true,
@@ -529,175 +628,202 @@ class _DoctorProfileUpdatePageState extends State<DoctorProfileUpdatePage> with 
               IconButton(
                 icon: Icon(_isEditing ? Icons.lock_open : Icons.edit),
                 onPressed: () => setState(() => _isEditing = !_isEditing),
-              )
+              ),
             ],
           ),
           body: SafeArea(
             child: _loading
                 ? _loadingShimmerPage()
                 : Column(
-              children: [
-                // ---------- EDIT MODE BADGE ----------
-                if (_isEditing)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 12),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 16, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF0FB9B1),
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: const Text(
-                        "EDIT MODE",
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 0.8,
-                        ),
-                      ),
-                    ),
-                  ),
-
-                const SizedBox(height: 14),
-
-                // ---------- PROFILE IMAGE ----------
-                Stack(
-                  alignment: Alignment.bottomRight,
-                  children: [
-                    Container(
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: Colors.blueAccent,
-                          width: 3,
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withOpacity(0.25),
-                            blurRadius: 10,
-                            offset: const Offset(0, 6),
-                          ),
-                        ],
-                      ),
-                      child: CircleAvatar(
-                        radius: 70,
-                        backgroundColor: Colors.grey.shade300,
-                        backgroundImage: _petImage != null
-                            ? FileImage(_petImage!)
-                            : petPhoto != null
-                            ? MemoryImage(petPhoto!) as ImageProvider
-                            : null,
-                        child: _petImage == null && petPhoto == null
-                            ? const Icon(Icons.person,
-                            size: 50, color: Colors.white)
-                            : null,
-                      ),
-                    ),
-                    if (_isEditing)
-                      GestureDetector(
-                        onTap: pickImage,
-                        child: Container(
-                          padding: const EdgeInsets.all(8),
-                          decoration: BoxDecoration(
-                            color: Colors.blueAccent,
-                            shape: BoxShape.circle,
-                            border:
-                            Border.all(color: Colors.white, width: 2),
-                          ),
-                          child: const Icon(Icons.camera_alt,
-                              color: Colors.white),
-                        ),
-                      ),
-                  ],
-                ),
-
-                const SizedBox(height: 16),
-
-                // ---------- FORM ----------
-                Expanded(
-                  child: Scrollbar(
-                    thumbVisibility: true,
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.all(20),
-                      child: Form(
-                        key: _formKey,
-                        child: Container(
-                          padding: const EdgeInsets.all(20),
-                          decoration: BoxDecoration(
-                            color: isDark
-                                ? Colors.black.withOpacity(0.25)
-                                : Colors.white.withOpacity(0.4),
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: Column(
-                            children: [
-                              _field("Doctor Name", nameCtrl, isDark),
-                              _field("Mobile Number", mobileCtrl, isDark,
-                                  keyboard: TextInputType.phone),
-                              _field(
-                                "Phone Number",
-                                phoneCtrl,
-                                isDark,
-                                keyboard: TextInputType.phone,
+                    children: [
+                      // ---------- EDIT MODE BADGE ----------
+                      if (_isEditing)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 12),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF0FB9B1),
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: const Text(
+                              "EDIT MODE",
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 0.8,
                               ),
+                            ),
+                          ),
+                        ),
 
-                              _field("Email", emailCtrl, isDark,
-                                  readOnly: true),
-                              _genderDropdown(isDark),
-                              // _field("Clinic Address", clinicCtrl, isDark),
+                      const SizedBox(height: 14),
 
-                              // TextFormField(
-                              //   controller: clinicCtrl,
-                              //   readOnly: true,
-                              //   onTap: _isEditing
-                              //       ? () => setState(() => _mapExpanded = true)
-                              //       : null,
-                              //   decoration: InputDecoration(
-                              //     labelText: "Clinic Address",
-                              //     filled: true,
-                              //     fillColor: isDark
-                              //         ? Colors.black.withOpacity(0.2)
-                              //         : Colors.white.withOpacity(0.6),
-                              //     border: OutlineInputBorder(
-                              //       borderRadius: BorderRadius.circular(14),
-                              //       borderSide: BorderSide.none,
-                              //     ),
-                              //   ),
-                              //   validator: (_) {
-                              //     if (_isEditing && !_locationConfirmed) {
-                              //       return "Please select clinic location on map";
-                              //     }
-                              //     return null;
-                              //   },
-                              // ),
-                              if (_isEditing && !_locationConfirmed)
-                                Padding(
-                                  padding: const EdgeInsets.only(bottom: 12),
-                                  child: ElevatedButton.icon(
-                                    icon: const Icon(Icons.location_on),
-                                    label: const Text("Pick Clinic Location"),
-                                    onPressed: () {
-                                      setState(() => _mapExpanded = true);
-                                    },
+                      // ---------- PROFILE IMAGE ----------
+                      Stack(
+                        alignment: Alignment.bottomRight,
+                        children: [
+                          Container(
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: Colors.blueAccent,
+                                width: 3,
+                              ),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withOpacity(0.25),
+                                  blurRadius: 10,
+                                  offset: const Offset(0, 6),
+                                ),
+                              ],
+                            ),
+                            child: CircleAvatar(
+                              radius: 70,
+                              backgroundColor: Colors.grey.shade300,
+                              backgroundImage: _petImage != null
+                                  ? FileImage(_petImage!)
+                                  : (_photoUrl != null && _photoUrl!.isNotEmpty)
+                                  ? NetworkImage(_photoUrl!)
+                                  : null,
+                              child:
+                                  _petImage == null &&
+                                      (_photoUrl == null || _photoUrl!.isEmpty)
+                                  ? const Icon(
+                                      Icons.person,
+                                      size: 50,
+                                      color: Colors.white,
+                                    )
+                                  : null,
+                            ),
+                          ),
+                          if (_isEditing)
+                            GestureDetector(
+                              onTap: pickImage,
+                              child: Container(
+                                padding: const EdgeInsets.all(8),
+                                decoration: BoxDecoration(
+                                  color: Colors.blueAccent,
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: Colors.white,
+                                    width: 2,
                                   ),
                                 ),
-
-                              AnimatedContainer(
-                                duration: const Duration(milliseconds: 350),
-                                curve: Curves.easeInOut,
-                                height: _mapExpanded ? 380 : 120,
-                                margin: const EdgeInsets.only(bottom: 16),
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(14),
-                                  color: Colors.grey.shade200,
+                                child: const Icon(
+                                  Icons.camera_alt,
+                                  color: Colors.white,
                                 ),
-                                child: Stack(
+                              ),
+                            ),
+                        ],
+                      ),
+
+                      const SizedBox(height: 16),
+
+                      // ---------- FORM ----------
+                      Expanded(
+                        child: Scrollbar(
+                          thumbVisibility: true,
+                          child: SingleChildScrollView(
+                            padding: const EdgeInsets.all(20),
+                            child: Form(
+                              key: _formKey,
+                              child: Container(
+                                padding: const EdgeInsets.all(20),
+                                decoration: BoxDecoration(
+                                  color: isDark
+                                      ? Colors.black.withOpacity(0.25)
+                                      : Colors.white.withOpacity(0.4),
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
+                                child: Column(
                                   children: [
-                                    ClipRRect(
-                                      borderRadius: BorderRadius.circular(14),
-                                      child:
-                                     /* GoogleMap(
+                                    _field("Doctor Name", nameCtrl, isDark),
+                                    _field(
+                                      "Mobile Number",
+                                      mobileCtrl,
+                                      isDark,
+                                      keyboard: TextInputType.phone,
+                                    ),
+                                    _field(
+                                      "Phone Number",
+                                      phoneCtrl,
+                                      isDark,
+                                      keyboard: TextInputType.phone,
+                                    ),
+
+                                    _field(
+                                      "Email",
+                                      emailCtrl,
+                                      isDark,
+                                      readOnly: true,
+                                    ),
+                                    _genderDropdown(isDark),
+                                    // _field("Clinic Address", clinicCtrl, isDark),
+
+                                    // TextFormField(
+                                    //   controller: clinicCtrl,
+                                    //   readOnly: true,
+                                    //   onTap: _isEditing
+                                    //       ? () => setState(() => _mapExpanded = true)
+                                    //       : null,
+                                    //   decoration: InputDecoration(
+                                    //     labelText: "Clinic Address",
+                                    //     filled: true,
+                                    //     fillColor: isDark
+                                    //         ? Colors.black.withOpacity(0.2)
+                                    //         : Colors.white.withOpacity(0.6),
+                                    //     border: OutlineInputBorder(
+                                    //       borderRadius: BorderRadius.circular(14),
+                                    //       borderSide: BorderSide.none,
+                                    //     ),
+                                    //   ),
+                                    //   validator: (_) {
+                                    //     if (_isEditing && !_locationConfirmed) {
+                                    //       return "Please select clinic location on map";
+                                    //     }
+                                    //     return null;
+                                    //   },
+                                    // ),
+                                    if (_isEditing && !_locationConfirmed)
+                                      Padding(
+                                        padding: const EdgeInsets.only(
+                                          bottom: 12,
+                                        ),
+                                        child: ElevatedButton.icon(
+                                          icon: const Icon(Icons.location_on),
+                                          label: const Text(
+                                            "Pick Clinic Location",
+                                          ),
+                                          onPressed: () {
+                                            setState(() => _mapExpanded = true);
+                                          },
+                                        ),
+                                      ),
+
+                                    AnimatedContainer(
+                                      duration: const Duration(
+                                        milliseconds: 350,
+                                      ),
+                                      curve: Curves.easeInOut,
+                                      height: _mapExpanded ? 380 : 120,
+                                      margin: const EdgeInsets.only(bottom: 16),
+                                      decoration: BoxDecoration(
+                                        borderRadius: BorderRadius.circular(14),
+                                        color: Colors.grey.shade200,
+                                      ),
+                                      child: Stack(
+                                        children: [
+                                          ClipRRect(
+                                            borderRadius: BorderRadius.circular(
+                                              14,
+                                            ),
+                                            child:
+                                                /* GoogleMap(
                                         initialCameraPosition: CameraPosition(
                                           target: _clinicLat != null
                                               ? LatLng(_clinicLat!, _clinicLng!)
@@ -772,159 +898,210 @@ class _DoctorProfileUpdatePageState extends State<DoctorProfileUpdatePage> with 
                                         myLocationButtonEnabled: false,
                                         zoomControlsEnabled: false,
                                       )*/
-                                      GoogleMap(
-                                        initialCameraPosition: CameraPosition(
-                                          target: _clinicLat != null
-                                              ? LatLng(_clinicLat!, _clinicLng!)
-                                              : const LatLng(20.5937, 78.9629),
-                                          zoom: _mapExpanded ? 16 : 5,
-                                        ),
+                                                GoogleMap(
+                                                  initialCameraPosition:
+                                                      CameraPosition(
+                                                        target:
+                                                            _clinicLat != null
+                                                            ? LatLng(
+                                                                _clinicLat!,
+                                                                _clinicLng!,
+                                                              )
+                                                            : const LatLng(
+                                                                20.5937,
+                                                                78.9629,
+                                                              ),
+                                                        zoom: _mapExpanded
+                                                            ? 16
+                                                            : 5,
+                                                      ),
 
-                                        onMapCreated: (c) {
-                                          _mapController = c;
-                                          _mapReady = true;
-                                          _moveCameraToClinicIfAvailable();
-                                        },
+                                                  onMapCreated: (c) {
+                                                    _mapController = c;
+                                                    _mapReady = true;
+                                                    _moveCameraToClinicIfAvailable();
+                                                  },
 
-                                        markers: {
-                                          if (_previewLatLng != null)
-                                            Marker(
-                                              markerId: const MarkerId("preview"),
-                                              position: _previewLatLng!,
-                                              icon: BitmapDescriptor.defaultMarkerWithHue(
-                                                BitmapDescriptor.hueAzure,
-                                              ),
-                                            )
-                                          else if (_clinicLat != null && _clinicLng != null)
-                                            Marker(
-                                              markerId: const MarkerId("clinic"),
-                                              position: LatLng(_clinicLat!, _clinicLng!),
-                                            ),
-                                        },
+                                                  markers: {
+                                                    if (_previewLatLng != null)
+                                                      Marker(
+                                                        markerId:
+                                                            const MarkerId(
+                                                              "preview",
+                                                            ),
+                                                        position:
+                                                            _previewLatLng!,
+                                                        icon:
+                                                            BitmapDescriptor.defaultMarkerWithHue(
+                                                              BitmapDescriptor
+                                                                  .hueAzure,
+                                                            ),
+                                                      )
+                                                    else if (_clinicLat !=
+                                                            null &&
+                                                        _clinicLng != null)
+                                                      Marker(
+                                                        markerId:
+                                                            const MarkerId(
+                                                              "clinic",
+                                                            ),
+                                                        position: LatLng(
+                                                          _clinicLat!,
+                                                          _clinicLng!,
+                                                        ),
+                                                      ),
+                                                  },
 
-                                        onTap: !_isEditing
-                                            ? null
-                                            : (latLng) {
-                                          if (!_mapExpanded) {
-                                            setState(() => _mapExpanded = true);
-                                            return;
-                                          }
-                                          setState(() {
-                                            _previewLatLng = latLng;
-                                          });
-                                        },
+                                                  onTap: !_isEditing
+                                                      ? null
+                                                      : (latLng) {
+                                                          if (!_mapExpanded) {
+                                                            setState(
+                                                              () =>
+                                                                  _mapExpanded =
+                                                                      true,
+                                                            );
+                                                            return;
+                                                          }
+                                                          setState(() {
+                                                            _previewLatLng =
+                                                                latLng;
+                                                          });
+                                                        },
 
-                                        zoomGesturesEnabled: true,
-                                        scrollGesturesEnabled: true,
-                                        rotateGesturesEnabled: true,
-                                        tiltGesturesEnabled: true,
+                                                  zoomGesturesEnabled: true,
+                                                  scrollGesturesEnabled: true,
+                                                  rotateGesturesEnabled: true,
+                                                  tiltGesturesEnabled: true,
 
-                                        myLocationButtonEnabled: false,
-                                        zoomControlsEnabled: false,
+                                                  myLocationButtonEnabled:
+                                                      false,
+                                                  zoomControlsEnabled: false,
 
-                                        // 🔥 THIS IS THE FIX
-                                        gestureRecognizers: {
-                                          Factory<OneSequenceGestureRecognizer>(
-                                                () => EagerGestureRecognizer(),
+                                                  // 🔥 THIS IS THE FIX
+                                                  gestureRecognizers: {
+                                                    Factory<
+                                                      OneSequenceGestureRecognizer
+                                                    >(
+                                                      () =>
+                                                          EagerGestureRecognizer(),
+                                                    ),
+                                                  },
+                                                ),
                                           ),
-                                        },
-                                      )
 
+                                          // 🔍 SEARCH BAR (only when expanded & editing)
+                                          if (_mapExpanded && _isEditing)
+                                            Positioned(
+                                              top: 12,
+                                              left: 12,
+                                              right: 12,
+                                              child: Material(
+                                                elevation: 4,
+                                                borderRadius:
+                                                    BorderRadius.circular(10),
+                                                child: TextField(
+                                                  controller:
+                                                      _mapSearchController,
+                                                  textInputAction:
+                                                      TextInputAction.search,
+                                                  onSubmitted: _searchPlace,
+                                                  decoration: const InputDecoration(
+                                                    hintText:
+                                                        "Search clinic location",
+                                                    prefixIcon: Icon(
+                                                      Icons.search,
+                                                    ),
+                                                    border: InputBorder.none,
+                                                    filled: true,
+                                                    fillColor: Colors.white,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
 
+                                          // ✅ CONFIRM BUTTON
+                                          if (_mapExpanded && _isEditing)
+                                            Positioned(
+                                              bottom: 12,
+                                              right: 12,
+                                              child: ElevatedButton.icon(
+                                                icon: const Icon(Icons.check),
+                                                label: const Text(
+                                                  "Confirm Location",
+                                                ),
+                                                // onPressed: () {
+                                                //   if (_clinicLat == null) {
+                                                //     Fluttertoast.showToast(
+                                                //         msg: "Please select a location");
+                                                //     return;
+                                                //   }
+                                                //
+                                                //   setState(() {
+                                                //     _mapExpanded = false;
+                                                //     _locationConfirmed = true;
+                                                //   });
+                                                //
+                                                //   Fluttertoast.showToast(
+                                                //       msg: "Clinic location updated");
+                                                // },
+                                                onPressed: () async {
+                                                  if (_previewLatLng == null) {
+                                                    Fluttertoast.showToast(
+                                                      msg:
+                                                          "Please select a location",
+                                                    );
+                                                    return;
+                                                  }
+
+                                                  setState(() {
+                                                    _clinicLat = _previewLatLng!
+                                                        .latitude;
+                                                    _clinicLng = _previewLatLng!
+                                                        .longitude;
+                                                    _locationConfirmed = true;
+                                                    _mapExpanded = false;
+                                                  });
+
+                                                  final address =
+                                                      await _reverseGeocodeLatLng(
+                                                        _clinicLat!,
+                                                        _clinicLng!,
+                                                      );
+                                                  await _autoFillStateCity(
+                                                    _clinicLat!,
+                                                    _clinicLng!,
+                                                  );
+
+                                                  if (!mounted) return;
+
+                                                  setState(() {
+                                                    _clinicSelectedAddress =
+                                                        address;
+                                                    clinicCtrl.text = address;
+                                                    _previewLatLng =
+                                                        null; // 🔥 clear preview
+                                                  });
+
+                                                  Fluttertoast.showToast(
+                                                    msg:
+                                                        "Clinic location updated",
+                                                  );
+                                                },
+                                              ),
+                                            ),
+                                        ],
+                                      ),
                                     ),
 
-                                    // 🔍 SEARCH BAR (only when expanded & editing)
-                                    if (_mapExpanded && _isEditing)
-                                      Positioned(
-                                        top: 12,
-                                        left: 12,
-                                        right: 12,
-                                        child: Material(
-                                          elevation: 4,
-                                          borderRadius: BorderRadius.circular(10),
-                                          child: TextField(
-                                            controller: _mapSearchController,
-                                            textInputAction: TextInputAction.search,
-                                            onSubmitted: _searchPlace,
-                                            decoration: const InputDecoration(
-                                              hintText: "Search clinic location",
-                                              prefixIcon: Icon(Icons.search),
-                                              border: InputBorder.none,
-                                              filled: true,
-                                              fillColor: Colors.white,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-
-                                    // ✅ CONFIRM BUTTON
-                                    if (_mapExpanded && _isEditing)
-                                      Positioned(
-                                        bottom: 12,
-                                        right: 12,
-                                        child: ElevatedButton.icon(
-                                          icon: const Icon(Icons.check),
-                                          label: const Text("Confirm Location"),
-                                          // onPressed: () {
-                                          //   if (_clinicLat == null) {
-                                          //     Fluttertoast.showToast(
-                                          //         msg: "Please select a location");
-                                          //     return;
-                                          //   }
-                                          //
-                                          //   setState(() {
-                                          //     _mapExpanded = false;
-                                          //     _locationConfirmed = true;
-                                          //   });
-                                          //
-                                          //   Fluttertoast.showToast(
-                                          //       msg: "Clinic location updated");
-                                          // },
-                                          onPressed: () async {
-                                            if (_previewLatLng == null) {
-                                              Fluttertoast.showToast(msg: "Please select a location");
-                                              return;
-                                            }
-
-                                            setState(() {
-                                              _clinicLat = _previewLatLng!.latitude;
-                                              _clinicLng = _previewLatLng!.longitude;
-                                              _locationConfirmed = true;
-                                              _mapExpanded = false;
-                                            });
-
-                                            final address = await _reverseGeocodeLatLng(
-                                              _clinicLat!,
-                                              _clinicLng!,
-                                            );
-                                            await _autoFillStateCity(_clinicLat!, _clinicLng!);
-
-                                            if (!mounted) return;
-
-                                            setState(() {
-                                              _clinicSelectedAddress = address;
-                                              clinicCtrl.text = address;
-                                              _previewLatLng = null; // 🔥 clear preview
-                                            });
-
-                                            Fluttertoast.showToast(msg: "Clinic location updated");
-                                          },
-
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                              ),
-
-
-                              // _pickerDisabled(
-                              //   "Country",
-                              //   _selectedCountry,   // ✅ String
-                              //   inputFill,
-                              //   iconC,
-                              //   hintC,
-                              // ),
-                             /* _picker(
+                                    // _pickerDisabled(
+                                    //   "Country",
+                                    //   _selectedCountry,   // ✅ String
+                                    //   inputFill,
+                                    //   iconC,
+                                    //   hintC,
+                                    // ),
+                                    /* _picker(
                                 "State",
                                 _selectedState,
                                 pickState,
@@ -936,148 +1113,156 @@ class _DoctorProfileUpdatePageState extends State<DoctorProfileUpdatePage> with 
 
                               _field("Zip Code", zipCtrl, isDark,
                                   keyboard: TextInputType.number),*/
-                              if (_locationConfirmed) ...[
+                                    if (_locationConfirmed) ...[
+                                      const SizedBox(height: 12),
 
-                                const SizedBox(height: 12),
-
-                                // _field(
-                                //   "Clinic Address",
-                                //   clinicCtrl,
-                                //   isDark,
-                                //   readOnly: !_isEditing,   // editable only in edit mode
-                                // ),
-                                Padding(
-                                  padding: const EdgeInsets.only(bottom: 16),
-                                  child: TextFormField(
-                                    controller: clinicCtrl,
-                                    readOnly: !_isEditing,
-                                    maxLines: 4,   // 🔥 increase height
-                                    style: TextStyle(
-                                      color: isDark ? Colors.white : Colors.black,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                    decoration: InputDecoration(
-                                      labelText: "Clinic Address",
-                                      filled: true,
-                                      fillColor: isDark
-                                          ? Colors.black.withOpacity(0.2)
-                                          : Colors.white.withOpacity(0.6),
-                                      border: OutlineInputBorder(
-                                        borderRadius: BorderRadius.circular(14),
-                                        borderSide: BorderSide.none,
+                                      // _field(
+                                      //   "Clinic Address",
+                                      //   clinicCtrl,
+                                      //   isDark,
+                                      //   readOnly: !_isEditing,   // editable only in edit mode
+                                      // ),
+                                      Padding(
+                                        padding: const EdgeInsets.only(
+                                          bottom: 16,
+                                        ),
+                                        child: TextFormField(
+                                          controller: clinicCtrl,
+                                          readOnly: !_isEditing,
+                                          maxLines: 4,
+                                          // 🔥 increase height
+                                          style: TextStyle(
+                                            color: isDark
+                                                ? Colors.white
+                                                : Colors.black,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                          decoration: InputDecoration(
+                                            labelText: "Clinic Address",
+                                            filled: true,
+                                            fillColor: isDark
+                                                ? Colors.black.withOpacity(0.2)
+                                                : Colors.white.withOpacity(0.6),
+                                            border: OutlineInputBorder(
+                                              borderRadius:
+                                                  BorderRadius.circular(14),
+                                              borderSide: BorderSide.none,
+                                            ),
+                                            contentPadding:
+                                                const EdgeInsets.symmetric(
+                                                  horizontal: 16,
+                                                  vertical: 20,
+                                                ),
+                                          ),
+                                        ),
                                       ),
-                                      contentPadding:
-                                      const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+                                      _picker(
+                                        "State",
+                                        _selectedState,
+                                        pickState,
+                                        inputFill,
+                                        iconC,
+                                        hintC,
+                                      ),
+
+                                      _picker(
+                                        "City",
+                                        _selectedCity,
+                                        pickCity,
+                                        inputFill,
+                                        iconC,
+                                        hintC,
+                                      ),
+
+                                      _field(
+                                        "Zip Code",
+                                        zipCtrl,
+                                        isDark,
+                                        keyboard: TextInputType.number,
+                                      ),
+                                    ],
+                                    _field(
+                                      "Experience (years)",
+                                      experienceCtrl,
+                                      isDark,
+                                      keyboard:
+                                          const TextInputType.numberWithOptions(
+                                            decimal: true,
+                                          ),
                                     ),
-                                  ),
-                                ),
-                                _picker(
-                                  "State",
-                                  _selectedState,
-                                  pickState,
-                                  inputFill,
-                                  iconC,
-                                  hintC,
-                                ),
 
-                                _picker(
-                                  "City",
-                                  _selectedCity,
-                                  pickCity,
-                                  inputFill,
-                                  iconC,
-                                  hintC,
+                                    if (_isEditing)
+                                      SizedBox(
+                                        width: double.infinity,
+                                        height: 52,
+                                        child: ElevatedButton(
+                                          onPressed: _submitting
+                                              ? null
+                                              : _submit,
+                                          style: ElevatedButton.styleFrom(
+                                            backgroundColor:
+                                                Colors.blueAccent, // ✅ BLUE
+                                            elevation: 6,
+                                            shape: RoundedRectangleBorder(
+                                              borderRadius:
+                                                  BorderRadius.circular(14),
+                                            ),
+                                          ),
+                                          child: _submitting
+                                              ? const SizedBox(
+                                                  height: 22,
+                                                  width: 22,
+                                                  child:
+                                                      CircularProgressIndicator(
+                                                        strokeWidth: 2,
+                                                        color: Colors.white,
+                                                      ),
+                                                )
+                                              : const Text(
+                                                  "UPDATE PROFILE",
+                                                  style: TextStyle(
+                                                    fontSize: 16,
+                                                    fontWeight: FontWeight.w700,
+                                                    letterSpacing: 1.0,
+                                                    color:
+                                                        Colors.white, // ✅ TEXT
+                                                  ),
+                                                ),
+                                        ),
+                                      ),
+                                  ],
                                 ),
-
-                                _field(
-                                  "Zip Code",
-                                  zipCtrl,
-                                  isDark,
-                                  keyboard: TextInputType.number,
-                                ),
-                              ],
-                              _field(
-                                "Experience (years)",
-                                experienceCtrl,
-                                isDark,
-                                keyboard:
-                                const TextInputType.numberWithOptions(
-                                    decimal: true),
                               ),
-
-
-                              if (_isEditing)
-                                SizedBox(
-                                  width: double.infinity,
-                                  height: 52,
-                                  child: ElevatedButton(
-                                    onPressed:
-                                    _submitting ? null : _submit,
-                                    style: ElevatedButton.styleFrom(
-                                      backgroundColor:
-                                      Colors.blueAccent, // ✅ BLUE
-                                      elevation: 6,
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius:
-                                        BorderRadius.circular(14),
-                                      ),
-                                    ),
-                                    child: _submitting
-                                        ? const SizedBox(
-                                      height: 22,
-                                      width: 22,
-                                      child:
-                                      CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                        color: Colors.white,
-                                      ),
-                                    )
-                                        : const Text(
-                                      "UPDATE PROFILE",
-                                      style: TextStyle(
-                                        fontSize: 16,
-                                        fontWeight: FontWeight.w700,
-                                        letterSpacing: 1.0,
-                                        color: Colors.white, // ✅ TEXT
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                            ],
+                            ),
                           ),
                         ),
                       ),
-                    ),
+                    ],
                   ),
-                ),
-              ],
-            ),
           ),
-
         ),
       ),
     );
   }
+
   Future<void> _autoFillStateCity(double lat, double lng) async {
     try {
-      List<Placemark> placemarks =
-      await placemarkFromCoordinates(lat, lng);
+      List<Placemark> placemarks = await placemarkFromCoordinates(lat, lng);
 
       if (placemarks.isEmpty) return;
 
       final place = placemarks.first;
 
       final detectedState = place.administrativeArea?.trim();
-      final detectedCity = place.locality?.trim() ??
-          place.subAdministrativeArea?.trim();
+      final detectedCity =
+          place.locality?.trim() ?? place.subAdministrativeArea?.trim();
 
       final detectedPin = place.postalCode?.trim();
 
       if (detectedState == null) return;
 
       final matchedState = states.firstWhere(
-            (s) => s.toLowerCase().trim() ==
-            detectedState.toLowerCase().trim(),
+        (s) => s.toLowerCase().trim() == detectedState.toLowerCase().trim(),
         orElse: () => "",
       );
 
@@ -1092,8 +1277,8 @@ class _DoctorProfileUpdatePageState extends State<DoctorProfileUpdatePage> with 
 
       if (detectedCity != null) {
         final matchedCity = cities.firstWhere(
-              (c) =>
-          c.toLowerCase().contains(detectedCity.toLowerCase()) ||
+          (c) =>
+              c.toLowerCase().contains(detectedCity.toLowerCase()) ||
               detectedCity.toLowerCase().contains(c.toLowerCase()),
           orElse: () => "",
         );
@@ -1115,24 +1300,21 @@ class _DoctorProfileUpdatePageState extends State<DoctorProfileUpdatePage> with 
     if (_mapController == null ||
         !_mapReady ||
         _clinicLat == null ||
-        _clinicLng == null) return;
+        _clinicLng == null)
+      return;
 
     _mapController!.animateCamera(
-      CameraUpdate.newLatLngZoom(
-        LatLng(_clinicLat!, _clinicLng!),
-        16,
-      ),
+      CameraUpdate.newLatLngZoom(LatLng(_clinicLat!, _clinicLng!), 16),
     );
   }
-
 
   Future<String> _reverseGeocodeLatLng(double lat, double lng) async {
     try {
       final uri = Uri.parse(
         "https://nominatim.openstreetmap.org/reverse"
-            "?format=json"
-            "&lat=$lat"
-            "&lon=$lng",
+        "?format=json"
+        "&lat=$lat"
+        "&lon=$lng",
       );
 
       final response = await Dio().get(
@@ -1192,13 +1374,13 @@ class _DoctorProfileUpdatePageState extends State<DoctorProfileUpdatePage> with 
   //   );
   // }
   Widget _picker(
-      String title,
-      String? value,
-      VoidCallback onTap,
-      Color fillColor,
-      Color iconColor,
-      Color hintColor,
-      ) {
+    String title,
+    String? value,
+    VoidCallback onTap,
+    Color fillColor,
+    Color iconColor,
+    Color hintColor,
+  ) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
       child: GestureDetector(
@@ -1265,12 +1447,12 @@ class _DoctorProfileUpdatePageState extends State<DoctorProfileUpdatePage> with 
   }
 
   InputDecoration _decoration(
-      String hint,
-      IconData icon,
-      Color fillColor,
-      Color iconColor,
-      Color hintColor,
-      ) {
+    String hint,
+    IconData icon,
+    Color fillColor,
+    Color iconColor,
+    Color hintColor,
+  ) {
     return InputDecoration(
       prefixIcon: Icon(icon, color: iconColor),
       filled: true,
@@ -1284,9 +1466,17 @@ class _DoctorProfileUpdatePageState extends State<DoctorProfileUpdatePage> with 
       ),
     );
   }
+
   // ---------------- FIELD ----------------
-  Widget _field(String label, TextEditingController ctrl, bool isDark,
-      {TextInputType keyboard = TextInputType.text, bool readOnly = false, List<TextInputFormatter>? inputFormatters,String? Function(String?)? validator,}) {
+  Widget _field(
+    String label,
+    TextEditingController ctrl,
+    bool isDark, {
+    TextInputType keyboard = TextInputType.text,
+    bool readOnly = false,
+    List<TextInputFormatter>? inputFormatters,
+    String? Function(String?)? validator,
+  }) {
     final lock = !_isEditing || readOnly;
 
     return Padding(
@@ -1298,8 +1488,9 @@ class _DoctorProfileUpdatePageState extends State<DoctorProfileUpdatePage> with 
         // validator: (v) =>
         // v == null || v.trim().isEmpty ? "Required" : null,
         inputFormatters: inputFormatters,
-        validator: validator ??
-                (v) {
+        validator:
+            validator ??
+            (v) {
               if (v == null || v.trim().isEmpty) return "Required";
               return null;
             },
@@ -1328,24 +1519,19 @@ class _DoctorProfileUpdatePageState extends State<DoctorProfileUpdatePage> with 
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
       child: Theme(
-        data: Theme.of(context).copyWith(
-          disabledColor: isDark ? Colors.white : Colors.black,
-        ),
+        data: Theme.of(
+          context,
+        ).copyWith(disabledColor: isDark ? Colors.white : Colors.black),
         child: DropdownButtonFormField<String>(
           value: _gender,
-          dropdownColor:
-          isDark ? const Color(0xFF1E293B) : Colors.white,
-          iconEnabledColor:
-          isDark ? Colors.white : Colors.black87,
-          iconDisabledColor:
-          isDark ? Colors.white : Colors.black87,
+          dropdownColor: isDark ? const Color(0xFF1E293B) : Colors.white,
+          iconEnabledColor: isDark ? Colors.white : Colors.black87,
+          iconDisabledColor: isDark ? Colors.white : Colors.black87,
           style: TextStyle(
             color: isDark ? Colors.white : Colors.black,
             fontWeight: FontWeight.w600,
           ),
-          onChanged: lock
-              ? null
-              : (v) => setState(() => _gender = v!),
+          onChanged: lock ? null : (v) => setState(() => _gender = v!),
           items: const [
             DropdownMenuItem(value: "M", child: Text("Male")),
             DropdownMenuItem(value: "F", child: Text("Female")),
@@ -1353,9 +1539,7 @@ class _DoctorProfileUpdatePageState extends State<DoctorProfileUpdatePage> with 
           ],
           decoration: InputDecoration(
             labelText: "Gender",
-            labelStyle: TextStyle(
-              color: isDark ? Colors.white : Colors.black,
-            ),
+            labelStyle: TextStyle(color: isDark ? Colors.white : Colors.black),
             floatingLabelStyle: TextStyle(
               color: isDark ? Colors.white : Colors.blue,
               fontWeight: FontWeight.w600,
@@ -1377,7 +1561,4 @@ class _DoctorProfileUpdatePageState extends State<DoctorProfileUpdatePage> with 
       ),
     );
   }
-
-
 }
-

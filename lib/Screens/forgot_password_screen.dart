@@ -17,6 +17,8 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
   final _otpController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmController = TextEditingController();
+  bool _hidePassword = true;
+  bool _hideConfirmPassword = true;
 
   final _formKey = GlobalKey<FormState>();
 
@@ -329,11 +331,23 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                               hint: 'New Password',
                               icon: Icons.lock_outline,
                               fillColor: inputFill,
-                              iconColor:
-                              isDark ? Colors.white70 : Colors.black54,
+                              iconColor: isDark ? Colors.white70 : Colors.black54,
                               hintColor: hintTextColor,
+                            ).copyWith(
+                              suffixIcon: IconButton(
+                                icon: Icon(
+                                  _hidePassword
+                                      ? Icons.visibility_off
+                                      : Icons.visibility,
+                                ),
+                                onPressed: () {
+                                  setState(() {
+                                    _hidePassword = !_hidePassword;
+                                  });
+                                },
+                              ),
                             ),
-                            obscureText: true,
+                            obscureText: _hidePassword,
                             validator: _validatePassword,
                             style: TextStyle(color: primaryText),
                           ),
@@ -344,18 +358,32 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                               hint: 'Confirm Password',
                               icon: Icons.lock,
                               fillColor: inputFill,
-                              iconColor:
-                              isDark ? Colors.white70 : Colors.black54,
+                              iconColor: isDark ? Colors.white70 : Colors.black54,
                               hintColor: hintTextColor,
+                            ).copyWith(
+                              suffixIcon: IconButton(
+                                icon: Icon(
+                                  _hideConfirmPassword
+                                      ? Icons.visibility_off
+                                      : Icons.visibility,
+                                ),
+                                onPressed: () {
+                                  setState(() {
+                                    _hideConfirmPassword = !_hideConfirmPassword;
+                                  });
+                                },
+                              ),
                             ),
-                            obscureText: true,
+                            obscureText: _hideConfirmPassword,
                             validator: (val) {
                               if (val == null || val.isEmpty) {
                                 return 'Confirm password';
                               }
+
                               if (val != _passwordController.text) {
                                 return 'Passwords do not match';
                               }
+
                               return null;
                             },
                             style: TextStyle(color: primaryText),

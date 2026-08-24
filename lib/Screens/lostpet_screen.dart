@@ -1,8 +1,7 @@
 // lib/screens/lostpet_screen.dart
 import 'dart:async';
-import 'dart:convert';
-import 'dart:typed_data';
-import 'dart:math';
+
+import 'package:cached_network_image/cached_network_image.dart';
 
 import 'package:flutter/material.dart';
 import 'package:fluttertoast/fluttertoast.dart';
@@ -60,8 +59,9 @@ class _LostpetScreenState extends State<LostpetScreen> {
     super.dispose();
   }
 
-
-  List<Map<String, dynamic>> _sortLostPetsLast(List<Map<String, dynamic>> pets) {
+  List<Map<String, dynamic>> _sortLostPetsLast(
+    List<Map<String, dynamic>> pets,
+  ) {
     final active = <Map<String, dynamic>>[];
     final lost = <Map<String, dynamic>>[];
 
@@ -73,15 +73,14 @@ class _LostpetScreenState extends State<LostpetScreen> {
       ])?.toUpperCase();
 
       if (status == 'L') {
-        lost.add(pet);     // 🔴 lost pets
+        lost.add(pet); // 🔴 lost pets
       } else {
-        active.add(pet);   // 🟢 active / others
+        active.add(pet); // 🟢 active / others
       }
     }
 
     return [...active, ...lost]; // ✅ lost pets at the end
   }
-
 
   Future<void> _loadOwnerId() async {
     try {
@@ -166,7 +165,6 @@ class _LostpetScreenState extends State<LostpetScreen> {
         _selectedPet = _pets.isNotEmpty ? _pets.first : null;
         _selectedDateTime = DateTime.now();
       });
-
     } catch (e, st) {
       logger.e("ERROR LOADING PETS", error: e, stackTrace: st);
       if (mounted) setState(() => _error = e.toString());
@@ -197,48 +195,6 @@ class _LostpetScreenState extends State<LostpetScreen> {
       return name.contains(q) || species.contains(q);
     }).toList();
   }
-
-  Uint8List? _decodeImageSafe(String? s) {
-    if (s == null || s.trim().isEmpty) return null;
-
-    final hex = s
-        .trim()
-        .replaceAll(RegExp(r'\s+'), '')
-        .replaceAll(RegExp(r'0x', caseSensitive: false), '');
-
-    // Must be hex only
-    if (!RegExp(r'^[0-9a-fA-F]+$').hasMatch(hex)) {
-      logger.w("❌ Image string is not valid hex");
-      return null;
-    }
-
-    // Hex length must be even
-    if (hex.length % 2 != 0) {
-      logger.w("⚠️ Odd-length hex image, dropping last nibble");
-    }
-
-    try {
-      final cleanHex = hex.length % 2 == 0
-          ? hex
-          : hex.substring(0, hex.length - 1);
-
-      final bytes = Uint8List(cleanHex.length ~/ 2);
-      for (int i = 0; i < cleanHex.length; i += 2) {
-        bytes[i ~/ 2] = int.parse(cleanHex.substring(i, i + 2), radix: 16);
-      }
-
-      // Basic sanity check (JPEG/PNG)
-      if (!_looksLikeImage(bytes)) {
-        logger.w("❌ Hex decoded but not an image (len=${bytes.length})");
-        return null;
-      }
-
-      return bytes;
-    } catch (e) {
-      logger.e("❌ Hex image decode failed: $e");
-      return null;
-    }
-  } //
 
   Widget _shimmerPetCard(Color cardColor) {
     return Container(
@@ -284,45 +240,6 @@ class _LostpetScreenState extends State<LostpetScreen> {
         itemBuilder: (_, __) => _shimmerPetCard(cardColor),
       ),
     );
-  }
-
-  bool _looksLikeImage(Uint8List bytes) {
-    if (bytes.length < 4) return false;
-    // JPEG starts with 0xFF 0xD8
-    if (bytes[0] == 0xFF && bytes[1] == 0xD8) return true;
-    // PNG: 89 50 4E 47
-    if (bytes[0] == 0x89 &&
-        bytes[1] == 0x50 &&
-        bytes[2] == 0x4E &&
-        bytes[3] == 0x47)
-      return true;
-    // GIF: 'G','I','F'
-    if (bytes[0] == 0x47 && bytes[1] == 0x49 && bytes[2] == 0x46) return true;
-    return false;
-  }
-
-  Widget _petImageWidget(Uint8List? bytes, Color iconColor) {
-    if (bytes == null)
-      return Center(child: Icon(Icons.pets, size: 44, color: iconColor));
-
-    try {
-      return Image.memory(
-        bytes,
-        fit: BoxFit.cover,
-        // errorBuilder catches async decode failures (prevents framework exception)
-        errorBuilder:
-            (BuildContext context, Object error, StackTrace? stackTrace) {
-              logger.w('Image.memory errorBuilder: $error');
-              return Center(
-                child: Icon(Icons.pets, size: 44, color: iconColor),
-              );
-            },
-      );
-    } catch (e) {
-      // Synchronous failures (very rare) — fallback to icon
-      logger.w('petImageWidget: Image.memory threw synchronously: $e');
-      return Center(child: Icon(Icons.pets, size: 44, color: iconColor));
-    }
   }
 
   T? _getPetField<T>(Map<String, dynamic> pet, List<String> keys) {
@@ -435,9 +352,7 @@ class _LostpetScreenState extends State<LostpetScreen> {
 
       // ✅ SUCCESS → show backend message directly
       final backendMessage =
-          resp['OutPutResult'] ??
-              resp['message'] ??
-              "Reported successfully";
+          resp['OutPutResult'] ?? resp['message'] ?? "Reported successfully";
 
       Fluttertoast.showToast(msg: backendMessage.toString());
 
@@ -452,7 +367,6 @@ class _LostpetScreenState extends State<LostpetScreen> {
       if (mounted) setState(() => _submitting = false);
     }
   }
-
 
   // Helper to format date/time as: dd-mm-yyyy hh:mm AM/PM (12-hour)
   String _formatDateTime(DateTime dt) {
@@ -600,10 +514,7 @@ class _LostpetScreenState extends State<LostpetScreen> {
       appBar: AppBar(
         title: Text(
           "Report Lost Pet",
-          style: TextStyle(
-            color: primaryText,
-            fontWeight: FontWeight.w600,
-          ),
+          style: TextStyle(color: primaryText, fontWeight: FontWeight.w600),
         ),
         backgroundColor: Colors.transparent,
         elevation: 0,
@@ -613,9 +524,7 @@ class _LostpetScreenState extends State<LostpetScreen> {
       body: Container(
         width: double.infinity,
         height: double.infinity,
-        decoration: BoxDecoration(
-          gradient: backgroundGradient,
-        ),
+        decoration: BoxDecoration(gradient: backgroundGradient),
         child: SafeArea(
           child: SingleChildScrollView(
             child: Column(
@@ -673,16 +582,13 @@ class _LostpetScreenState extends State<LostpetScreen> {
                                     ),
                                     itemBuilder: (context, index) {
                                       final pet = _filteredPets[index];
-                                      final photoStr =
+                                      final photoUrl =
                                           _getPetField<String>(pet, [
                                             'Photo',
-                                            'PhotoHex',
-                                            'PhotoBase64',
-                                            'PetPhoto',
-                                            'Image',
                                             'PhotoPath',
-                                          ]);
-                                      final bytes = _decodeImageSafe(photoStr);
+                                            'Image',
+                                          ]) ??
+                                          "";
                                       final petName =
                                           _getPetField<String>(pet, [
                                             'PetName',
@@ -787,10 +693,52 @@ class _LostpetScreenState extends State<LostpetScreen> {
                                                         // 🖼 Pet Image (greyed if lost)
                                                         Positioned.fill(
                                                           child:
-                                                              _petImageWidget(
-                                                                bytes,
-                                                                iconColor,
-                                                              ),
+                                                              photoUrl
+                                                                  .isNotEmpty
+                                                              ? CachedNetworkImage(
+                                                                  imageUrl:
+                                                                      photoUrl,
+                                                                  fit: BoxFit
+                                                                      .cover,
+
+                                                                  placeholder:
+                                                                      (
+                                                                        _,
+                                                                        __,
+                                                                      ) => Center(
+                                                                        child: CircularProgressIndicator(
+                                                                          strokeWidth:
+                                                                              2,
+                                                                          color:
+                                                                              iconColor,
+                                                                        ),
+                                                                      ),
+
+                                                                  errorWidget:
+                                                                      (
+                                                                        _,
+                                                                        __,
+                                                                        ___,
+                                                                      ) => Center(
+                                                                        child: Icon(
+                                                                          //
+                                                                          Icons
+                                                                              .pets,
+                                                                          size:
+                                                                              44,
+                                                                          color:
+                                                                              iconColor,
+                                                                        ),
+                                                                      ),
+                                                                )
+                                                              : Center(
+                                                                  child: Icon(
+                                                                    Icons.pets,
+                                                                    size: 44,
+                                                                    color:
+                                                                        iconColor,
+                                                                  ),
+                                                                ),
                                                         ),
                                                       ],
                                                     ),
@@ -862,6 +810,45 @@ class _LostpetScreenState extends State<LostpetScreen> {
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
+                                    // ⚠ Warning message
+                                    Container(
+                                      margin: const EdgeInsets.only(bottom: 14),
+                                      padding: const EdgeInsets.all(12),
+                                      decoration: BoxDecoration(
+                                        color: Colors.orange.withOpacity(0.12),
+                                        borderRadius: BorderRadius.circular(12),
+                                        border: Border.all(
+                                          color: Colors.orange.withOpacity(0.4),
+                                        ),
+                                      ),
+                                      child: Row(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          const Icon(
+                                            Icons.info_outline,
+                                            color: Colors.orange,
+                                            size: 20,
+                                          ),
+
+                                          const SizedBox(width: 10),
+
+                                          Expanded(
+                                            child: Text(
+                                              "Microchip registration is mandatory before reporting a pet as lost.",
+                                              style: TextStyle(
+                                                color: isDark
+                                                    ? Colors.orange.shade200
+                                                    : Colors.orange.shade900,
+                                                fontSize: 13,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+
                                     Text(
                                       "Lost Details",
                                       style: TextStyle(
@@ -1055,7 +1042,5 @@ class _LostpetScreenState extends State<LostpetScreen> {
         ),
       ),
     );
-
   }
-
 }

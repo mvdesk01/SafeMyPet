@@ -495,6 +495,7 @@ class _OwnerBookingScreenState extends State<OwnerBookingScreen> {
       _cancelAppointment(booking);
     }
   }
+
   String _normalizeDate(String date) {
     // If backend sent 31/01/26 → convert to 31/01/2026
     if (date.length == 8) {
@@ -503,29 +504,6 @@ class _OwnerBookingScreenState extends State<OwnerBookingScreen> {
     }
     return date;
   }
-
-  // Future<void> _cancelAppointment(BookingModel booking) async {
-  //   try {
-  //     final ownerId = await SessionManager.getOwnerId();
-  //
-  //     final result = await PetAppointmentService().submitAppointment(
-  //       ownerId: ownerId.toString(),
-  //       petId: booking.petId,
-  //       doctorId: booking.doctorId,
-  //       appointmentDate: _normalizeDate(booking.bookingDate),
-  //       appointmentTime: booking.slot,
-  //       appointmentid: int.parse(booking.appointmentId),
-  //       flag: "C",
-  //     );
-  //
-  //     Fluttertoast.showToast(msg: result);
-  //     loadBookings();
-  //   } catch (e) {
-  //     Fluttertoast.showToast(
-  //       msg: "Failed to cancel appointment",
-  //     );
-  //   }
-  // }
 
   Future<void> _cancelAppointment(BookingModel booking) async {
     try {
@@ -555,7 +533,6 @@ class _OwnerBookingScreenState extends State<OwnerBookingScreen> {
       Fluttertoast.showToast(msg: "Failed to cancel appointment");
     }
   }
-
 
 }
 

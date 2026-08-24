@@ -1,13 +1,33 @@
 import 'package:flutter/material.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../theme_notifier.dart';
 
-class AboutUsScreen extends StatelessWidget {
+class AboutUsScreen extends StatefulWidget {
   const AboutUsScreen({Key? key}) : super(key: key);
+
+  @override
+  AboutUsScreenState createState() => AboutUsScreenState();
+}
+
+class AboutUsScreenState extends State<AboutUsScreen> {
+  String appVersion = "";
+
+  @override
+  void initState() {
+    super.initState();
+    _loadVersion();
+  }
+
+  Future<void> _loadVersion() async {
+    final info = await PackageInfo.fromPlatform();
+    appVersion = info.version;
+    setState(() {});
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -139,7 +159,7 @@ class AboutUsScreen extends StatelessWidget {
                 const SizedBox(height: 30),
 
                 Text(
-                  "App Version 1.0.2",
+                  "App Version $appVersion",
                   style: TextStyle(
                     color: secondaryText,
                     fontSize: 13,

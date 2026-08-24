@@ -14,36 +14,10 @@ class NotificationService {
 
   final FlutterLocalNotificationsPlugin notifications = FlutterLocalNotificationsPlugin();
 
-  // Future<void> initialize() async {
-  //
-  //   const android = AndroidInitializationSettings(
-  //     '@mipmap/ic_launcher',
-  //   );
-  //
-  //   const ios = DarwinInitializationSettings();
-  //
-  //   const settings = InitializationSettings(
-  //     android: android,
-  //     iOS: ios,
-  //   );
-  //
-  //   await notifications.initialize(
-  //       settings,
-  //       onDidReceiveNotificationResponse: (response){
-  //         debugPrint(response.payload);
-  //       }
-  //   );
-  //
-  //   await _configureTimezone();
-  //
-  //   await _requestPermission();
-  //
-  // }
-
   Future<void> initialize() async {
     debugPrint("========== NotificationService.initialize ==========");
 
-    const android = AndroidInitializationSettings('@mipmap/ic_launcher');
+    const android = AndroidInitializationSettings('@mipmap/logo');
     const ios = DarwinInitializationSettings();
 
     const settings = InitializationSettings(
@@ -100,9 +74,7 @@ class NotificationService {
   //   await printPendingNotifications();
   // }
 
-  Future<void> scheduleReminder(
-      ReminderModel reminder,
-      ) async {
+  Future<void> scheduleReminder(ReminderModel reminder,) async {
 
     print('--------------------------------');
     print('Scheduling Reminder');
@@ -124,8 +96,7 @@ class NotificationService {
         .resolvePlatformSpecificImplementation<
         AndroidFlutterLocalNotificationsPlugin>();
 
-    final exactAlarmAllowed =
-    await android?.canScheduleExactNotifications();
+    final exactAlarmAllowed = await android?.canScheduleExactNotifications();
 
     print(
       'Exact alarm permission at schedule time: '
@@ -229,9 +200,7 @@ class NotificationService {
     }
   }
 
-  Future<void> _scheduleWeekly(
-      ReminderModel reminder,
-      ) async {
+  Future<void> _scheduleWeekly(ReminderModel reminder,) async {
 
     if (reminder.weekDays.isEmpty) {
       print('No weekdays selected.');
@@ -656,30 +625,33 @@ class NotificationService {
     final now = tz.TZDateTime.now(tz.local);
 
     var scheduled = tz.TZDateTime(
-
       tz.local,
-
       now.year,
-
       now.month,
-
       now.day,
-
       time.hour,
-
       time.minute,
-
     );
 
-    if (scheduled.isBefore(now)) {
+    final difference = scheduled.difference(now);
+
+    // If selected time is already passed
+    // OR is too close to current time,
+    // schedule it for tomorrow.
+    if (!scheduled.isAfter(now) ||
+        difference < const Duration(minutes: 1)) {
       scheduled = scheduled.add(
         const Duration(days: 1),
       );
     }
 
+    debugPrint("Current time   : $now");
+    debugPrint("Requested time : $time");
+    debugPrint("Difference     : $difference");
+    debugPrint("Final schedule : $scheduled");
+
     return scheduled;
   }
-
   String _body(ReminderModel reminder) {
 
     switch (reminder.type) {
@@ -726,13 +698,42 @@ class NotificationService {
 
     final timezone = await FlutterTimezone.getLocalTimezone();
 
-    debugPrint("Timezone : $timezone");
+    debugPrint("Device timezone : $timezone");
 
-    tz.setLocalLocation(
-      tz.getLocation(timezone),
-    );
+    String timezoneName = timezone;
 
-    debugPrint("Timezone configured successfully");
+    // Android may return the old alias.
+    // timezone package uses Asia/Kolkata.
+    if (timezone == "Asia/Calcutta") {
+      timezoneName = "Asia/Kolkata";
+    }
+
+    debugPrint("Using timezone : $timezoneName");
+
+    try {
+      final location = tz.getLocation(timezoneName);
+
+      tz.setLocalLocation(location);
+
+      debugPrint(
+        "Timezone configured successfully: ${tz.local}",
+      );
+
+    } catch (e) {
+
+      debugPrint(
+        "Failed to configure timezone: $e",
+      );
+
+      // Safe fallback for India.
+      tz.setLocalLocation(
+        tz.getLocation("Asia/Kolkata"),
+      );
+
+      debugPrint(
+        "Fallback timezone configured: ${tz.local}",
+      );
+    }
   }
 
   // Future<void> _requestPermission() async {

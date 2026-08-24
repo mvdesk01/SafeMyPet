@@ -102,7 +102,8 @@
 //
 // }
 
-
+import 'package:flutter_cache_manager/flutter_cache_manager.dart';
+import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class SessionManager {
@@ -113,6 +114,7 @@ class SessionManager {
   // ✅ NEW KEYS
   static const String keyOwnerId = "owner_id";
   static const String keyOwnerName = "owner_name";
+  static const String keyMobilenumber = "mobile_number";
   static const _alertBannerShownKey = "alert_banner_shown";
 
   static const String keyDoctorId = "doctor_id";
@@ -200,9 +202,23 @@ class SessionManager {
     return prefs.getString(keyOwnerName);
   }
 
+  static Future<void> savemobilenumber(String mobilenumber) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(keyMobilenumber, mobilenumber);
+  }
+  static Future<String?> getMobilenumber() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(keyMobilenumber);
+  }
+
+
+
   /// Clear login session
   static Future<void> logout() async {
+
     final prefs = await SharedPreferences.getInstance();
+
+    // Clear session
     await prefs.setBool(keyRememberMe, false);
     await prefs.remove(keyLoggedUser);
     await prefs.remove(key_user);
@@ -210,6 +226,9 @@ class SessionManager {
     await prefs.remove(keyOwnerName);
     await prefs.remove(keyDoctorId);
     await prefs.remove(keyDoctorName);
+
+    //  Clear network image cache
+    await DefaultCacheManager().emptyCache();
 
   }
 

@@ -1,51 +1,32 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
 
-import '../api/reminder_service.dart';
 import '../core/service/notification_service.dart';
 import '../core/storage/reminder_storage.dart';
 import '../models/reminder_model.dart';
+import '../theme_notifier.dart';
 
 class PetReminderScreen extends StatefulWidget {
-  PetReminderScreen({super.key});
+  const PetReminderScreen({super.key});
 
-  State createState() => PetReminderScreenState();
+  @override
+  State<PetReminderScreen> createState() => _PetReminderScreenState();
 }
 
-class PetReminderScreenState extends State<PetReminderScreen> {
-
-  final List<RepeatType> items = RepeatType.values;
-   List<String> repeatTypes = [
-    "Once",
-    "Daily",
-    "Weekly",
-    "Monthly",
-    "Yearly",
+class _PetReminderScreenState extends State<PetReminderScreen> {
+  final List<String> days = const [
+    "Mon",
+    "Tue",
+    "Wed",
+    "Thu",
+    "Fri",
+    "Sat",
+    "Sun",
   ];
 
-   final List<String> days = const [
-     "Mon",
-     "Tue",
-     "Wed",
-     "Thu",
-     "Fri",
-     "Sat",
-     "Sun",
-   ];
-
-   // final List<String> days = const [
-   //   "M",
-   //   "T",
-   //   "W",
-   //   "T",
-   //   "F",
-   //   "S",
-   //   "S",
-   // ];
-
   final List<ReminderModel> reminders = [
-
     ReminderModel(
       id: 1,
       type: ReminderType.feeding,
@@ -54,7 +35,6 @@ class PetReminderScreenState extends State<PetReminderScreen> {
       enabled: true,
       time: const TimeOfDay(hour: 8, minute: 0),
     ),
-
     ReminderModel(
       id: 2,
       type: ReminderType.water,
@@ -63,7 +43,6 @@ class PetReminderScreenState extends State<PetReminderScreen> {
       enabled: false,
       time: const TimeOfDay(hour: 11, minute: 0),
     ),
-
     ReminderModel(
       id: 3,
       type: ReminderType.walking,
@@ -72,7 +51,6 @@ class PetReminderScreenState extends State<PetReminderScreen> {
       enabled: false,
       time: const TimeOfDay(hour: 18, minute: 30),
     ),
-
     ReminderModel(
       id: 4,
       type: ReminderType.medicine,
@@ -81,7 +59,6 @@ class PetReminderScreenState extends State<PetReminderScreen> {
       enabled: false,
       time: const TimeOfDay(hour: 21, minute: 0),
     ),
-
     ReminderModel(
       id: 5,
       type: ReminderType.healthCheck,
@@ -90,695 +67,432 @@ class PetReminderScreenState extends State<PetReminderScreen> {
       enabled: false,
       time: const TimeOfDay(hour: 10, minute: 0),
     ),
-
-    // ReminderModel(
-    //   id: 6,
-    //   type: ReminderType.custom,
-    //   title: "Custom Reminder",
-    //   icon: Icons.notifications_active,
-    //   enabled: false,
-    //   time: const TimeOfDay(hour: 10, minute: 0),
-    // ),
   ];
 
-   late final FlutterLocalNotificationsPlugin notifications;
-   
-   @override
-   void initState() {
-     super.initState();
-     notifications = FlutterLocalNotificationsPlugin();
-     _loadReminderSettings();
-   }
+  late final FlutterLocalNotificationsPlugin notifications;
 
-   Future<void> _loadReminderSettings() async {
+  @override
+  void initState() {
+    super.initState();
+    notifications = FlutterLocalNotificationsPlugin();
+    _loadReminderSettings();
+  }
 
-     final local = await ReminderStorage.load();
+  Future<void> _loadReminderSettings() async {
+    final local = await ReminderStorage.load();
+    if (local.isEmpty) return;
 
-     if(local.isEmpty) return;
-
-     for(final json in local){
-
-       final reminder = reminders.firstWhere(
-               (e)=>e.id==json["id"]);
-
-       reminder.fromJson(json);
-
-     }
-
-     setState(() {});
-   }
-
-  Future<void> _saveReminder(
-      ReminderModel reminder,
-      ) async {
-
-    print("========== SAVE REMINDER ==========");
-
-    print("ID: ${reminder.id}");
-    print("Title: ${reminder.title}");
-    print("Enabled: ${reminder.enabled}");
-    print("Type: ${reminder.type}");
-    print("Repeat: ${reminder.repeatType}");
-    print("Weekdays: ${reminder.weekDays}");
-    print("Time: ${reminder.time}");
-
-    try {
-
-      // ------------------------------------------------
-      // 1. SAVE TO SERVER
-      // ------------------------------------------------
-
-      print("1. Saving reminder to API...");
-
-      final apiSuccess =
-      await PetReminderApi.saveReminder(
-
-        petId: 32, // replace with actual PetID
-
-        reminderType:
-        reminder.apiReminderType,
-
-        reminderFrequency:
-        reminder.apiReminderFrequency,
-
-        reminderDays:
-        reminder.apiReminderDays,
-
-        reminderDate:
-        reminder.apiReminderDate,
-
-        reminderTime:
-        reminder.apiReminderTime,
-
-        entryBy: "9", // replace with actual logged-in user ID
-      );
-
-      print("API save result: $apiSuccess");
-
-      if (!apiSuccess) {
-
-        throw Exception(
-          "Failed to save reminder on server.",
-        );
+    for (final json in local) {
+      final index = reminders.indexWhere((e) => e.id == json["id"]);
+      if (index != -1) {
+        reminders[index].fromJson(json);
       }
+    }
+    setState(() {});
+  }
 
-      // ------------------------------------------------
-      // 2. SAVE LOCAL CACHE
-      // ------------------------------------------------
-
-      print("2. Saving reminder locally...");
-
+  Future<void> _saveReminder(ReminderModel reminder) async {
+    try {
       await ReminderStorage.save(reminders);
-
-      print("Local storage save completed.");
-
-      // ------------------------------------------------
-      // 3. SCHEDULE LOCAL NOTIFICATION
-      // ------------------------------------------------
-
-      print("3. Scheduling notification...");
-
-      await NotificationService.instance
-          .scheduleReminder(reminder);
-
-      print("Notification scheduling completed.");
-
-      // ------------------------------------------------
-      // 4. CLOSE SHEET
-      // ------------------------------------------------
+      await NotificationService.instance.scheduleReminder(reminder);
 
       if (mounted) {
         Navigator.pop(context);
-      }
-
-      setState(() {});
-
-      print("========== SAVE SUCCESS ==========");
-
-    } catch (e, stackTrace) {
-
-      print("========== SAVE FAILED ==========");
-      print("Error: $e");
-      print("StackTrace: $stackTrace");
-
-      if (mounted) {
-
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              "Could not save reminder: $e",
-            ),
+          const SnackBar(
+            content: Text('Reminder updated successfully'),
+            behavior: SnackBarBehavior.floating,
           ),
+        );
+      }
+      setState(() {});
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not schedule reminder: $e')),
         );
       }
     }
   }
 
-   Widget build(BuildContext context) {
+  @override
+  Widget build(BuildContext context) {
+    final themeNotifier = Provider.of<ThemeNotifier>(context);
+    final isDark = themeNotifier.isDark;
+
     return Scaffold(
-      appBar: AppBar(
-        title: Text("Pet Reminders"),
-        centerTitle: true,
-
-      ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-
-          _buildSectionTitle("Daily Care"),
-
-          ...reminders.take(4).map(_buildReminderCard),
-
-          const SizedBox(height: 20),
-
-          _buildSectionTitle("Health Care"),
-
-          ...reminders.skip(4).map(_buildReminderCard),
-
+      body: CustomScrollView(
+        slivers: [
+          SliverAppBar(
+            expandedHeight: 180.0,
+            floating: false,
+            pinned: true,
+            flexibleSpace: FlexibleSpaceBar(
+              centerTitle: true,
+              title: const Text(
+                "Pet Reminders",
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  color: Colors.white,
+                  shadows: [Shadow(blurRadius: 10, color: Colors.black26)],
+                ),
+              ),
+              background: Container(
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [Color(0xFFB4F0E6), Color(0xFF83CCF1)],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                ),
+                child: Center(
+                  child: Opacity(
+                    opacity: 0.2,
+                    child: Icon(
+                      Icons.pets_rounded,
+                      size: 150,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          SliverPadding(
+            padding: const EdgeInsets.all(16.0),
+            sliver: SliverList(
+              delegate: SliverChildListDelegate([
+                _buildSectionHeader("Daily Care", Icons.wb_sunny_outlined),
+                ...reminders.take(4).map(_buildReminderCard),
+                const SizedBox(height: 24),
+                _buildSectionHeader("Health Care", Icons.favorite_outline),
+                ...reminders.skip(4).map(_buildReminderCard),
+              ]),
+            ),
+          ),
         ],
       ),
     );
   }
 
-  Widget _buildSectionTitle(String title) {
+  Widget _buildSectionHeader(String title, IconData icon) {
     return Padding(
-      padding: const EdgeInsets.only(
-        bottom: 10,
-        top: 6,
-      ),
-      child: Text(
-        title,
-        style: const TextStyle(
-          fontSize: 22,
-          fontWeight: FontWeight.bold,
-        ),
+      padding: const EdgeInsets.symmetric(vertical: 12.0),
+      child: Row(
+        children: [
+          Icon(icon, size: 24, color: Colors.blueGrey),
+          const SizedBox(width: 8),
+          Text(
+            title,
+            style: const TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.bold,
+              letterSpacing: 0.5,
+            ),
+          ),
+        ],
       ),
     );
   }
 
   Widget _buildReminderCard(ReminderModel reminder) {
-
-    return Card(
-      margin: const EdgeInsets.only(bottom: 14),
-      elevation: 2,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      decoration: BoxDecoration(
+        color: Theme.of(context).cardColor,
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.05),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
       ),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(18),
-        onTap: () {
-          _showReminderSheet(reminder);
-        },
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Row(
-            children: [
-
-              CircleAvatar(
-                radius: 24,
-                backgroundColor: Colors.blue.shade50,
-                child: Icon(
-                  reminder.icon,
-                  color: Colors.blue,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(20),
+          onTap: () => _showReminderSheet(reminder),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Colors.blue.withOpacity(0.1),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    reminder.icon,
+                    color: Colors.blue.shade700,
+                    size: 28,
+                  ),
                 ),
-              ),
-
-              const SizedBox(width: 14),
-
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-
-                    Text(
-                      reminder.title,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 16,
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        reminder.title,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 17,
+                        ),
                       ),
-                    ),
-
-                    const SizedBox(height: 4),
-
-                    Text(
-                      _buildSubtitle(reminder),
-                      style: TextStyle(
-                        color: Colors.grey.shade600,
+                      const SizedBox(height: 4),
+                      Text(
+                        _buildSubtitleText(reminder),
+                        style: TextStyle(
+                          color: Colors.grey.shade600,
+                          fontSize: 14,
+                        ),
                       ),
-                    ),
-
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-
-              Switch(
-                value: reminder.enabled,
-                onChanged: (value) {
-
-                  setState(() {
-                    reminder.enabled = value;
-                  });
-
-                },
-              )
-
-            ],
+                Switch.adaptive(
+                  value: reminder.enabled,
+                  activeColor: Colors.blue.shade400,
+                  onChanged: (value) {
+                    setState(() {
+                      reminder.enabled = value;
+                    });
+                    ReminderStorage.save(reminders);
+                    if (value) {
+                      NotificationService.instance.scheduleReminder(reminder);
+                    } else {
+                      // Optionally cancel the notification here if cancel method exists
+                    }
+                  },
+                ),
+              ],
+            ),
           ),
         ),
       ),
     );
   }
 
-   String _buildSubtitle(ReminderModel reminder) {
+  String _buildSubtitleText(ReminderModel reminder) {
+    String timeStr = reminder.time.format(context);
+    if (reminder.secondTime != null) {
+      timeStr += " & ${reminder.secondTime!.format(context)}";
+    }
 
-     final buffer = StringBuffer();
+    String frequency = _repeatTypeLabel(reminder.repeatType);
+    if (reminder.repeatType == RepeatType.weekly && reminder.weekDays.isNotEmpty) {
+      final selected = reminder.weekDays.map((e) => days[e - 1]).join(", ");
+      return "$frequency ($selected) at $timeStr";
+    }
 
-     buffer.write(_repeatTypeLabel(reminder.repeatType));
-
-     if (reminder.repeatType == RepeatType.weekly &&
-         reminder.weekDays.isNotEmpty) {
-
-       final selected = reminder.weekDays
-           .map((e) => days[e - 1])
-           .join(", ");
-
-       buffer.write("\n$selected");
-     }
-
-     buffer.write("\n${reminder.time.format(context)}");
-
-     if (reminder.secondTime != null) {
-       buffer.write(
-         " & ${reminder.secondTime!.format(context)}",
-       );
-     }
-
-     return buffer.toString();
-   }
+    return "$frequency at $timeStr";
+  }
 
   void _showReminderSheet(ReminderModel reminder) {
-
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(25),
-        ),
+      backgroundColor: Colors.transparent,
+      builder: (_) => _ReminderEditSheet(
+        reminder: reminder,
+        days: days,
+        onSave: _saveReminder,
       ),
-      builder: (_) {
-
-        return StatefulBuilder(
-          builder: (context, sheetSetState) {
-
-            return Padding(
-              padding: EdgeInsets.only(
-                left: 20,
-                right: 20,
-                top: 20,
-                bottom: MediaQuery.of(context).viewInsets.bottom + 20,
-              ),
-
-              child: SingleChildScrollView(
-
-                child: Column(
-
-                  mainAxisSize: MainAxisSize.min,
-
-                  children: [
-
-                    Text(
-                      reminder.title,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 22,
-                      ),
-                    ),
-
-                    const SizedBox(height: 25),
-
-                    SwitchListTile(
-                      value: reminder.enabled,
-                      title: const Text("Enable Reminder"),
-                      onChanged: (value) {
-
-                        sheetSetState(() {
-                          reminder.enabled = value;
-                        });
-
-                        setState(() {});
-                      },
-                    ),
-
-                    const Divider(),
-
-                    _repeatDropdown(reminder, sheetSetState),
-
-                    const Divider(),
-
-                    _timeTile(reminder, sheetSetState),
-
-                    // if (_showSecondReminder(reminder))
-                    //   _secondTimeTile(reminder, sheetSetState),
-
-                    if (_showDate(reminder))
-                      _dateTile(reminder, sheetSetState),
-
-                    if (reminder.repeatType == RepeatType.weekly)
-                      _weekDaysWidget(reminder, sheetSetState),
-
-                    if (_showMedicineFields(reminder))
-                      _medicineFields(reminder),
-
-                    const SizedBox(height: 25),
-
-                    SizedBox(
-                      width: double.infinity,
-                      child: ElevatedButton(
-                        onPressed: () async {
-
-                          if (reminder.repeatType == RepeatType.weekly) {
-
-                            if (reminder.weekDays.isEmpty) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text(
-                                    "Please select at least one weekday.",
-                                  ),
-                                ),
-                              );
-                              return;
-                            }
-                            reminder.weekDays.sort();
-                          }
-                          await _saveReminder(reminder);
-                        },
-                        child: const Text("Save"),
-                      ),
-                    )
-
-                  ],
-                ),
-              ),
-            );
-
-          },
-        );
-
-      },
-    );
-
-  }
-
-  Widget _repeatDropdown(
-      ReminderModel reminder,
-      StateSetter sheetSetState,
-      ) {
-    return DropdownButtonFormField<RepeatType>(
-      value: reminder.repeatType,
-
-      decoration: const InputDecoration(
-        labelText: "Repeat",
-      ),
-
-      items: RepeatType.values.map((type) {
-
-        return DropdownMenuItem<RepeatType>(
-          value: type,
-          child: Text(
-            _repeatTypeLabel(type),
-          ),
-        );
-
-      }).toList(),
-
-      onChanged: (value) {
-
-        if (value == null) return;
-
-        sheetSetState(() {
-
-          reminder.repeatType = value;
-
-          // Clear old weekday selection
-          // when switching away from Weekly.
-          if (value != RepeatType.weekly) {
-            reminder.weekDays.clear();
-          }
-        });
-
-        setState(() {});
-      },
     );
   }
 
   String _repeatTypeLabel(RepeatType type) {
     switch (type) {
-      case RepeatType.once:
-        return "Once";
-
-      case RepeatType.daily:
-        return "Daily";
-
-      case RepeatType.weekly:
-        return "Weekly";
-
-      case RepeatType.monthly:
-        return "Monthly";
-
-      case RepeatType.yearly:
-        return "Yearly";
+      case RepeatType.once: return "Once";
+      case RepeatType.daily: return "Daily";
+      case RepeatType.weekly: return "Weekly";
+      case RepeatType.monthly: return "Monthly";
+      case RepeatType.yearly: return "Yearly";
     }
   }
+}
 
-  Widget _timeTile(
-      ReminderModel reminder,
-      StateSetter sheetSetState,
-      ) {
-    return ListTile(
+class _ReminderEditSheet extends StatefulWidget {
+  final ReminderModel reminder;
+  final List<String> days;
+  final Function(ReminderModel) onSave;
 
-      contentPadding: EdgeInsets.zero,
+  const _ReminderEditSheet({
+    required this.reminder,
+    required this.days,
+    required this.onSave,
+  });
 
-      title: const Text("Time"),
+  @override
+  State<_ReminderEditSheet> createState() => _ReminderEditSheetState();
+}
 
-      subtitle: Text(
-        reminder.time.format(context),
+class _ReminderEditSheetState extends State<_ReminderEditSheet> {
+  late ReminderModel tempReminder;
+
+  @override
+  void initState() {
+    super.initState();
+    // Copy the reminder to avoid immediate state changes in the parent
+    tempReminder = widget.reminder;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: Theme.of(context).scaffoldBackgroundColor,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
       ),
-
-      trailing: const Icon(Icons.access_time),
-
-      onTap: () async {
-
-        final result = await showTimePicker(
-
-          context: context,
-
-          initialTime: reminder.time,
-
-        );
-
-        if(result == null) return;
-
-        sheetSetState(() {
-
-          reminder.time = result;
-
-        });
-
-        setState(() {});
-
-      },
-
-    );
-  }
-
-  Widget _secondTimeTile(
-      ReminderModel reminder,
-      StateSetter sheetSetState,
-      ) {
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      title: const Text("Second Reminder"),
-      subtitle: Text(
-        reminder.secondTime!.format(context),
+      padding: EdgeInsets.only(
+        left: 24,
+        right: 24,
+        top: 12,
+        bottom: MediaQuery.of(context).viewInsets.bottom + 24,
       ),
-      trailing: const Icon(Icons.access_time),
-      onTap: () async {
-        final result = await showTimePicker(
-          context: context,
-          initialTime: reminder.secondTime!,
-        );
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: Colors.grey.shade300,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            const SizedBox(height: 20),
+            Text(
+              tempReminder.title,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 24),
+            ),
+            const SizedBox(height: 20),
+            SwitchListTile.adaptive(
+              contentPadding: EdgeInsets.zero,
+              value: tempReminder.enabled,
+              title: const Text("Enable Reminder", style: TextStyle(fontWeight: FontWeight.w600)),
+              onChanged: (value) => setState(() => tempReminder.enabled = value),
+            ),
+            const Divider(),
+            _buildDropdown(),
+            const Divider(),
+            _buildTimeTile(),
+            if (_showDate()) _buildDateTile(),
+            if (tempReminder.repeatType == RepeatType.weekly) _buildWeekDays(),
+            if (tempReminder.type == ReminderType.medicine) _buildMedicineFields(),
+            const SizedBox(height: 30),
+            ElevatedButton(
+              onPressed: () {
+                if (tempReminder.repeatType == RepeatType.weekly && tempReminder.weekDays.isEmpty) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text("Please select at least one weekday.")),
+                  );
+                  return;
+                }
+                widget.onSave(tempReminder);
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.blue.shade600,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+                elevation: 0,
+              ),
+              child: const Text("Save Reminder", style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
-        if (result == null) return;
-
-        sheetSetState(() {
-          reminder.secondTime = result;
-        });
-
-        setState(() {});
+  Widget _buildDropdown() {
+    return DropdownButtonFormField<RepeatType>(
+      value: tempReminder.repeatType,
+      decoration: const InputDecoration(labelText: "Repeat Frequency", border: InputBorder.none),
+      items: RepeatType.values.map((type) {
+        return DropdownMenuItem(value: type, child: Text(type.name.toUpperCase()));
+      }).toList(),
+      onChanged: (value) {
+        if (value != null) {
+          setState(() {
+            tempReminder.repeatType = value;
+            if (value != RepeatType.weekly) tempReminder.weekDays.clear();
+          });
+        }
       },
     );
   }
 
-  Widget _medicineFields(ReminderModel reminder) {
-
-    return Column(
-
-      children: [
-
-        TextFormField(
-
-          initialValue: reminder.medicineName,
-
-          decoration: const InputDecoration(
-
-            labelText: "Medicine Name",
-
-          ),
-
-          onChanged: (value) {
-
-            reminder.medicineName = value;
-
-          },
-
-        ),
-
-        const SizedBox(height: 15),
-
-        TextFormField(
-
-          initialValue: reminder.notes,
-
-          decoration: const InputDecoration(
-
-            labelText: "Notes",
-
-          ),
-
-          onChanged: (value) {
-
-            reminder.notes = value;
-
-          },
-
-        ),
-
-      ],
-
-    );
-
-  }
-
-  Widget _dateTile(
-      ReminderModel reminder,
-      StateSetter sheetSetState,
-      ) {
+  Widget _buildTimeTile() {
     return ListTile(
       contentPadding: EdgeInsets.zero,
-      leading: const Icon(Icons.calendar_today),
+      title: const Text("Reminder Time"),
+      subtitle: Text(tempReminder.time.format(context), style: TextStyle(color: Colors.blue.shade700, fontWeight: FontWeight.bold, fontSize: 18)),
+      trailing: Icon(Icons.access_time_filled, color: Colors.blue.shade300),
+      onTap: () async {
+        final res = await showTimePicker(context: context, initialTime: tempReminder.time);
+        if (res != null) setState(() => tempReminder.time = res);
+      },
+    );
+  }
+
+  Widget _buildDateTile() {
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
       title: const Text("Start Date"),
       subtitle: Text(
-        reminder.startDate == null
-            ? "Select Date"
-            : DateFormat("dd MMM yyyy").format(reminder.startDate!),
+        tempReminder.startDate == null ? "Select Date" : DateFormat("dd MMM yyyy").format(tempReminder.startDate!),
+        style: TextStyle(color: Colors.blue.shade700, fontWeight: FontWeight.bold),
       ),
+      trailing: Icon(Icons.calendar_month, color: Colors.blue.shade300),
       onTap: () async {
-        final result = await showDatePicker(
+        final res = await showDatePicker(
           context: context,
-          initialDate: reminder.startDate ?? DateTime.now(),
+          initialDate: tempReminder.startDate ?? DateTime.now(),
           firstDate: DateTime.now(),
           lastDate: DateTime(2100),
         );
-
-        if (result == null) return;
-
-        sheetSetState(() {
-          reminder.startDate = result;
-        });
-
-        setState(() {});
+        if (res != null) setState(() => tempReminder.startDate = res);
       },
     );
   }
 
-  Widget _weekDaysWidget(
-      ReminderModel reminder,
-      StateSetter sheetSetState,
-      ) {
+  Widget _buildWeekDays() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-
-        const SizedBox(height: 20),
-
-        const Text(
-          "Repeat On",
-          style: TextStyle(
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-
         const SizedBox(height: 10),
-
+        const Text("Repeat On", style: TextStyle(fontWeight: FontWeight.bold)),
+        const SizedBox(height: 10),
         Wrap(
           spacing: 8,
-          runSpacing: 8,
           children: List.generate(7, (index) {
-
             final day = index + 1;
-
-            final selected =
-            reminder.weekDays.contains(day);
-
-            return FilterChip(
-              showCheckmark: false,
-
+            final selected = tempReminder.weekDays.contains(day);
+            return ChoiceChip(
+              label: Text(widget.days[index]),
               selected: selected,
-
-              selectedColor: Colors.blue,
-
-              backgroundColor:
-              Colors.grey.shade200,
-
-              labelStyle: TextStyle(
-                color: selected
-                    ? Colors.white
-                    : Colors.black,
-                fontWeight: FontWeight.w600,
-              ),
-
-              label: SizedBox(
-                width: 34,
-                child: Center(
-                  child: Text(days[index]),
-                ),
-              ),
-
-              onSelected: (isSelected) {
-
-                sheetSetState(() {
-
-                  if (isSelected) {
-
-                    if (!reminder.weekDays.contains(day)) {
-                      reminder.weekDays.add(day);
-                    }
-
+              onSelected: (val) {
+                setState(() {
+                  if (val) {
+                    tempReminder.weekDays.add(day);
                   } else {
-                    reminder.weekDays.remove(day);
+                    tempReminder.weekDays.remove(day);
                   }
-
-                  reminder.weekDays.sort();
+                  tempReminder.weekDays.sort();
                 });
-
-                print(
-                  "Selected weekdays: "
-                      "${reminder.weekDays}",
-                );
-
-                setState(() {});
               },
+              selectedColor: Colors.blue.shade400,
+              labelStyle: TextStyle(color: selected ? Colors.white : Colors.black),
             );
           }),
         ),
@@ -786,28 +500,26 @@ class PetReminderScreenState extends State<PetReminderScreen> {
     );
   }
 
-   /// Helper
-   bool _showSecondReminder(ReminderModel reminder) {
-
-     return reminder.type == ReminderType.feeding ||
-         reminder.type == ReminderType.walking;
-
-   }
-
-   bool _showMedicineFields(ReminderModel reminder){
-     return reminder.type == ReminderType.medicine;
-   }
-
-  bool _showDate(ReminderModel reminder) {
-    return reminder.repeatType == RepeatType.once ||
-        reminder.repeatType == RepeatType.monthly ||
-        reminder.repeatType == RepeatType.yearly;
+  Widget _buildMedicineFields() {
+    return Column(
+      children: [
+        TextFormField(
+          initialValue: tempReminder.medicineName,
+          decoration: const InputDecoration(labelText: "Medicine Name"),
+          onChanged: (val) => tempReminder.medicineName = val,
+        ),
+        TextFormField(
+          initialValue: tempReminder.notes,
+          decoration: const InputDecoration(labelText: "Notes"),
+          onChanged: (val) => tempReminder.notes = val,
+        ),
+      ],
+    );
   }
 
-  bool _showWeekDays(ReminderModel reminder) {
-    return reminder.repeatType == RepeatType.weekly;
+  bool _showDate() {
+    return tempReminder.repeatType == RepeatType.once ||
+           tempReminder.repeatType == RepeatType.monthly ||
+           tempReminder.repeatType == RepeatType.yearly;
   }
 }
-
-
-

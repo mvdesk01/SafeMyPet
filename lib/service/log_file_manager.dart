@@ -40,34 +40,30 @@ class LogFileManager {
     }
   }*/
 
-   static Future<void> writeLog( String sBody) async {
-     // print("saveData Called");
-     String path;
+  static Future<void> writeLog(String sBody) async {
+    try {
+      final directory = await getExternalStorageDirectory();
 
-     path = await ExternalPath.getExternalStoragePublicDirectory(
-         ExternalPath.DIRECTORY_DOCUMENTS);
-     print("saveLogData Called path :"+path);
+      if (directory == null) return;
 
-     Directory root = Directory('${path}/Pet Tracker App LogFile');
+      final logDir = Directory('${directory.path}/PetTrackerLogs');
 
-    if (!await root.exists()) {
-      await root.create(recursive: true);
-    }
+      if (!await logDir.exists()) {
+        await logDir.create(recursive: true);
+      }
 
-    File gpxfile = File('${root.path}/Log.txt');
-    FileWriter writer;
-     print("saveLogData Called RootPath"+root.path);
-    String time=DateTime.now().toIso8601String();
-    if (!await gpxfile.exists()) {
-      writer = FileWriter(gpxfile, true);
-      await writer.appendData('$time , $sBody\n');
-      await writer.close();
-      print("Data saved in log file 1");
-    } else {
-      writer = FileWriter(gpxfile, true);
-      await writer.appendData('$time , $sBody\n');
-      await writer.close();
-      print("Data saved in log file 2");
+      final logFile = File('${logDir.path}/Log.txt');
+
+      final time = DateTime.now().toIso8601String();
+
+      await logFile.writeAsString(
+        '$time , $sBody\n',
+        mode: FileMode.append,
+      );
+
+      print("Log saved: ${logFile.path}");
+    } catch (e) {
+      print("Log write error: $e");
     }
   }
 }

@@ -1,625 +1,3 @@
-// import 'dart:typed_data'; //akshay
-//
-// import 'package:flutter/material.dart';
-// import 'package:fluttertoast/fluttertoast.dart';
-// import 'package:provider/provider.dart';
-// import '../api/doctor_profile_service.dart';
-// import '../api/userdelete_service.dart';
-// import '../session_manager.dart';
-// import '../theme_notifier.dart';
-// import 'deleteaccountpage.dart';
-// import 'doctor_update_screen.dart';
-// import 'onboarding_screen.dart';
-// import 'owner_login_page.dart';
-//
-// class DoctorProfileScreen extends StatefulWidget {
-//   const DoctorProfileScreen({Key? key}) : super(key: key);
-//
-//   @override
-//   State<DoctorProfileScreen> createState() =>
-//       _DoctorProfileScreenState();
-// }
-//
-// class _DoctorProfileScreenState
-//     extends State<DoctorProfileScreen> {
-//   String? _doctorName;
-//   String? _doctorEmail;
-//   Uint8List? petPhoto;
-//
-//   @override
-//   void initState() {
-//     super.initState();
-//     _loadDoctorInfo();
-//   }
-//
-//   bool _loading = true;
-//
-//   Future<void> _loadDoctorInfo() async {
-//     try {
-//       final email = await SessionManager.getLoggedUser();
-//       if (email == null) return;
-//
-//       final doctor =
-//       await DoctorProfileService().getDoctorByEmail(email: email);
-//
-//       if (doctor == null) return;
-//
-//       setState(() {
-//         _doctorName = doctor["DoctorName"]?.toString();
-//         _doctorEmail = doctor["EmailID"]?.toString();
-//         if ((doctor["Photo"] ?? "")
-//             .toString()
-//             .isNotEmpty) {
-//           petPhoto = _hexToBytes(doctor["Photo"]);
-//           print("convereted");
-//         } else {
-//           print("not converetd");
-//         }
-//         //_doctorImage = doctor["ImageURL"]?.toString(); // change key if needed
-//         _loading = false;
-//       });
-//
-//       // Save fresh name
-//       await SessionManager.saveDoctorName(_doctorName ?? "");
-//     } catch (e) {
-//       debugPrint("Profile Load Error: $e");
-//       setState(() => _loading = false);
-//     }
-//   }
-//
-//   Uint8List _hexToBytes(String hex) {
-//     hex = hex.replaceAll(" ", "");
-//     return Uint8List.fromList([
-//       for (int i = 0; i < hex.length; i += 2)
-//         int.parse(hex.substring(i, i + 2), radix: 16),
-//     ]);
-//   }
-//
-//   @override
-//   Widget build(BuildContext context) {
-//     final isDark = context
-//         .watch<ThemeNotifier>()
-//         .isDark;
-//
-//     final gradient = isDark
-//         ? const LinearGradient(
-//       colors: [Color(0xFF0F1724), Color(0xFF1C2B3A)],
-//       begin: Alignment.topCenter,
-//       end: Alignment.bottomCenter,
-//     )
-//         : const LinearGradient(
-//       colors: [Color(0xFFB4F0E6), Color(0xFF83CCF1)],
-//       begin: Alignment.topCenter,
-//       end: Alignment.bottomCenter,
-//     );
-//
-//     final initials = (_doctorName ?? "D")
-//         .split(" ")
-//         .map((e) => e.isNotEmpty ? e[0] : "")
-//         .take(2)
-//         .join()
-//         .toUpperCase();
-//
-//     return Container(
-//       decoration: BoxDecoration(gradient: gradient),
-//       child: Scaffold(
-//         backgroundColor: Colors.transparent,
-//         appBar: AppBar(
-//           title: const Text("Settings", style: TextStyle(
-//             fontWeight: FontWeight.w600,
-//           ),),
-//           centerTitle: true,
-//           backgroundColor: Colors.transparent,
-//           elevation: 0,
-//         ),
-//         body: SafeArea(
-//           child: _loading
-//               ? const Center(child: CircularProgressIndicator())
-//               : SingleChildScrollView(
-//             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-//             child: Column(
-//               crossAxisAlignment: CrossAxisAlignment.start,
-//               children: [
-//
-//                 /// 👤 PROFILE SECTION
-//                 /// 👤 PROFILE CARD
-//                 // Container(
-//                 //   padding: const EdgeInsets.all(20),
-//                 //   decoration: BoxDecoration(
-//                 //     color: isDark
-//                 //         ? Colors.white.withOpacity(0.08)
-//                 //         : Colors.white.withOpacity(0.20),
-//                 //     borderRadius: BorderRadius.circular(24),
-//                 //     boxShadow: [
-//                 //       BoxShadow(
-//                 //         color: Colors.black.withOpacity(0.08),
-//                 //         blurRadius: 15,
-//                 //         offset: const Offset(0, 8),
-//                 //       ),
-//                 //     ],
-//                 //   ),
-//                 //   child: Row(
-//                 //     crossAxisAlignment: CrossAxisAlignment.center,
-//                 //     children: [
-//                 //
-//                 //       /// 🖼 Circular Avatar (LEFT)
-//                 //       CircleAvatar(
-//                 //         radius: 50,
-//                 //         backgroundColor: Colors.blue.shade100,
-//                 //         backgroundImage:
-//                 //         petPhoto != null ? MemoryImage(petPhoto!) : null,
-//                 //         child: petPhoto == null
-//                 //             ? Text(
-//                 //           initials,
-//                 //           style: const TextStyle(
-//                 //             fontSize: 24,
-//                 //             fontWeight: FontWeight.bold,
-//                 //             color: Colors.blue,
-//                 //           ),
-//                 //         )
-//                 //             : null,
-//                 //       ),
-//                 //
-//                 //       const SizedBox(width: 16),
-//                 //
-//                 //       /// 📄 Doctor Details (CENTER)
-//                 //       Expanded(
-//                 //         child: Column(
-//                 //           crossAxisAlignment: CrossAxisAlignment.start,
-//                 //           children: [
-//                 //
-//                 //             Text(
-//                 //               "Dr. ${_doctorName ?? ""}",
-//                 //               style: TextStyle(
-//                 //                 fontSize: 20,
-//                 //                 fontWeight: FontWeight.bold,
-//                 //                 color: isDark ? Colors.white : Colors.black,
-//                 //               ),
-//                 //             ),
-//                 //
-//                 //             const SizedBox(height: 6),
-//                 //
-//                 //             Text(
-//                 //               _doctorEmail ?? "",
-//                 //               style: TextStyle(
-//                 //                 fontSize: 14,
-//                 //                 color: isDark
-//                 //                     ? Colors.white70
-//                 //                     : Colors.black54,
-//                 //               ),
-//                 //             ),
-//                 //           ],
-//                 //         ),
-//                 //       ),
-//                 //
-//                 //       /// ✏ EDIT BUTTON (RIGHT)
-//                 //       InkWell(
-//                 //         borderRadius: BorderRadius.circular(12),
-//                 //         onTap: () async {
-//                 //           if (_doctorEmail == null) return;
-//                 //
-//                 //           final result = await Navigator.push(
-//                 //             context,
-//                 //             MaterialPageRoute(
-//                 //               builder: (_) =>
-//                 //                   DoctorProfileUpdatePage(
-//                 //                     email: _doctorEmail!,
-//                 //                   ),
-//                 //             ),
-//                 //           );
-//                 //
-//                 //           if (result != null &&
-//                 //               result["doctorName"] != null) {
-//                 //             setState(() {
-//                 //               _doctorName = result["doctorName"];
-//                 //             });
-//                 //           }
-//                 //         },
-//                 //         child: Container(
-//                 //           padding: const EdgeInsets.all(10),
-//                 //           decoration: BoxDecoration(
-//                 //             color: Colors.blue.withOpacity(0.15),
-//                 //             borderRadius: BorderRadius.circular(12),
-//                 //           ),
-//                 //           child: const Icon(
-//                 //             Icons.edit,
-//                 //             color: Colors.blue,
-//                 //             size: 20,
-//                 //           ),
-//                 //         ),
-//                 //       ),
-//                 //     ],
-//                 //   ),
-//                 // ),
-//                 /// 👤 PREMIUM PROFILE CARD
-//                 Container(
-//                   padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 28),
-//                   decoration: BoxDecoration(
-//                     color: isDark
-//                         ? Colors.white.withOpacity(0.08)
-//                         : Colors.white.withOpacity(0.25),
-//                     borderRadius: BorderRadius.circular(26),
-//                     boxShadow: [
-//                       BoxShadow(
-//                         color: Colors.black.withOpacity(0.10),
-//                         blurRadius: 20,
-//                         offset: const Offset(0, 10),
-//                       ),
-//                     ],
-//                   ),
-//                   child: Row(
-//                     crossAxisAlignment: CrossAxisAlignment.center,
-//                     children: [
-//
-//                       /// 🖼 Avatar
-//                       Container(
-//                         decoration: BoxDecoration(
-//                           shape: BoxShape.circle,
-//                           boxShadow: [
-//                             BoxShadow(
-//                               color: Colors.black.withOpacity(0.15),
-//                               blurRadius: 12,
-//                               offset: const Offset(0, 6),
-//                             )
-//                           ],
-//                         ),
-//                         child: CircleAvatar(
-//                           radius: 55, // 🔥 increased size
-//                           backgroundColor: Colors.blue.shade100,
-//                           backgroundImage:
-//                           petPhoto != null ? MemoryImage(petPhoto!) : null,
-//                           child: petPhoto == null
-//                               ? Text(
-//                             initials,
-//                             style: const TextStyle(
-//                               fontSize: 28,
-//                               fontWeight: FontWeight.bold,
-//                               color: Colors.blue,
-//                             ),
-//                           )
-//                               : null,
-//                         ),
-//                       ),
-//
-//                       const SizedBox(width: 20),
-//
-//                       /// 🧑 Doctor Info
-//                       Expanded(
-//                         child: Column(
-//                           crossAxisAlignment: CrossAxisAlignment.start,
-//                           children: [
-//                             Text(
-//                               "Dr. ${_doctorName ?? ""}",
-//                               style: TextStyle(
-//                                 fontSize: 22,
-//                                 fontWeight: FontWeight.bold,
-//                                 letterSpacing: 0.5,
-//                                 color: isDark ? Colors.white : Colors.black,
-//                               ),
-//                             ),
-//                             const SizedBox(height: 8),
-//                             Text(
-//                               _doctorEmail ?? "",
-//                               style: TextStyle(
-//                                 fontSize: 14,
-//                                 color: isDark ? Colors.white70 : Colors.black54,
-//                               ),
-//                             ),
-//                             const SizedBox(height: 14),
-//
-//                             /// 🔥 Proper Edit Button
-//                             SizedBox(
-//                               height: 38,
-//                               child: ElevatedButton.icon(
-//                                 style: ElevatedButton.styleFrom(
-//                                   backgroundColor: Colors.blue,
-//                                   shape: RoundedRectangleBorder(
-//                                     borderRadius: BorderRadius.circular(10),
-//                                   ),
-//                                   elevation: 0,
-//                                 ),
-//                                 icon: const Icon(Icons.edit, size: 16, color: Colors.white),
-//                                 label: const Text(
-//                                   "Edit Profile",
-//                                   style: TextStyle(
-//                                     fontWeight: FontWeight.w600,
-//                                     color: Colors.white,
-//                                   ),
-//                                 ),
-//                                 onPressed: () async {
-//                                   if (_doctorEmail == null) return;
-//
-//                                   final result = await Navigator.push(
-//                                     context,
-//                                     MaterialPageRoute(
-//                                       builder: (_) => DoctorProfileUpdatePage(
-//                                         email: _doctorEmail!,
-//                                       ),
-//                                     ),
-//                                   );
-//
-//                                   if (result != null &&
-//                                       result["doctorName"] != null) {
-//                                     setState(() {
-//                                       _doctorName = result["doctorName"];
-//                                     });
-//                                   }
-//                                 },
-//                               ),
-//                             )
-//                           ],
-//                         ),
-//                       ),
-//                     ],
-//                   ),
-//                 ),
-//
-//                 const SizedBox(height: 40),
-//
-//                 /// ⚙ SETTINGS TITLE
-//                 //Text(
-//                 //   "Settings",
-//                 //   style: TextStyle(
-//                 //     fontSize: 18,
-//                 //     fontWeight: FontWeight.bold,
-//                 //     color: isDark ? Colors.white : Colors.black,
-//                 //   ),
-//                 // ),
-//
-//                 const SizedBox(height: 14),
-//
-//                 _settingsCard(isDark),
-//               ],
-//             ),
-//           ),
-//         ),
-//       ),
-//     );
-//   }
-//
-//   Widget _settingsCard(bool isDark) {
-//     return Container(
-//       decoration: BoxDecoration(
-//         color: isDark
-//             ? Colors.white.withOpacity(0.06)
-//             : Colors.white.withOpacity(0.20),
-//         borderRadius: BorderRadius.circular(20),
-//         boxShadow: [
-//           BoxShadow(
-//             color: Colors.black.withOpacity(0.08),
-//             blurRadius: 12,
-//             offset: const Offset(0, 6),
-//           ),
-//         ],
-//       ),
-//       child: Column(
-//         children: [
-//
-//           /// 🌙 Dark Mode
-//           Consumer<ThemeNotifier>(
-//             builder: (_, theme, __) {
-//               return SwitchListTile(
-//                 contentPadding:
-//                 const EdgeInsets.symmetric(horizontal: 16),
-//                 secondary: const Icon(Icons.dark_mode, color: Colors.blue),
-//                 title: const Text(
-//                   "Dark Mode",
-//                   style: TextStyle(fontWeight: FontWeight.w600),
-//                 ),
-//                 value: theme.isDark,
-//                 onChanged: (_) => theme.toggleTheme(),
-//               );
-//             },
-//           ),
-//
-//           const Divider(height: 1),
-//
-//           /// 🚪 Logout
-//           ListTile(
-//             leading: CircleAvatar(
-//               radius: 18,
-//               backgroundColor: Colors.red.withOpacity(0.15),
-//               child: const Icon(
-//                 Icons.logout,
-//                 color: Colors.red,
-//                 size: 20,
-//               ),
-//             ),
-//             title: const Text(
-//               "Logout",
-//               style: TextStyle(
-//                 fontWeight: FontWeight.w600,
-//                 color: Colors.red,
-//               ),
-//             ),
-//             onTap: _showLogoutDialog,
-//           ),
-//           ListTile(
-//             leading: CircleAvatar(
-//               radius: 18,
-//               backgroundColor: Colors.red.withOpacity(0.15),
-//               child: const Icon(
-//                 Icons.delete_outline,
-//                 color: Colors.red,
-//                 size: 20,
-//               ),
-//             ),
-//             title: const Text(
-//               "Delete Account",
-//               style: TextStyle(
-//                 fontWeight: FontWeight.w600,
-//                 color: Colors.red,
-//               ),
-//             ),
-//             onTap: () {
-//               Navigator.push(
-//                 context,
-//                 MaterialPageRoute(
-//                   builder: (_) => DeleteAccountPage(),
-//                 ),
-//               );
-//             },
-//             //onTap: _showDeleteDialog,
-//           ),
-//         ],
-//       ),
-//     );
-//   }
-//
-//   // Widget _profileTile({
-//   //   required IconData icon,
-//   //   required String title,
-//   //   Color? color,
-//   //   required VoidCallback onTap,
-//   // }) {
-//   //   return ListTile(
-//   //     leading: Icon(icon, color: color ?? Colors.blue),
-//   //     title: Text(
-//   //       title,
-//   //       style: TextStyle(
-//   //         fontWeight: FontWeight.w600,
-//   //         color: color,
-//   //       ),
-//   //     ),
-//   //     onTap: onTap,
-//   //   );
-//   // }
-//   Widget _profileTile({
-//     required IconData icon,
-//     required String title,
-//     Color? color,
-//     required VoidCallback onTap,
-//   }) {
-//     return ListTile(
-//       leading: CircleAvatar(
-//         radius: 18,
-//         backgroundColor: (color ?? Colors.blue).withOpacity(0.15),
-//         child: Icon(
-//           icon,
-//           color: color ?? Colors.blue,
-//           size: 20,
-//         ),
-//       ),
-//       title: Text(
-//         title,
-//         style: TextStyle(
-//           fontWeight: FontWeight.w600,
-//           color: color ?? Colors.black87,
-//         ),
-//       ),
-//       trailing: const Icon(Icons.arrow_forward_ios, size: 14),
-//       onTap: onTap,
-//     );
-//   }
-//
-//   void _showLogoutDialog() {
-//     showDialog(
-//       context: context,
-//       builder: (_) =>
-//           AlertDialog(
-//             title: const Text("Logout"),
-//             content: const Text(
-//                 "Do you want to logout?"),
-//             actions: [
-//               TextButton(
-//                 onPressed: () =>
-//                     Navigator.pop(context),
-//                 child: const Text("CANCEL"),
-//               ),
-//               ElevatedButton(
-//                 style: ElevatedButton.styleFrom(
-//                     backgroundColor: Colors.red),
-//                 onPressed: () async {
-//                   Navigator.pop(context);
-//
-//                   await SessionManager.setLastAlertCount(0);
-//
-//                   await SessionManager.logout();
-//
-//                   if (!mounted) return;
-//
-//                   Navigator.pushAndRemoveUntil(
-//                     context,
-//                     MaterialPageRoute(
-//                         builder: (_) =>
-//                             OwnerLoginPage()),
-//                         (_) => false,
-//                   );
-//                 },
-//                 child: const Text("YES"),
-//               ),
-//             ],
-//           ),
-//     );
-//   }
-//
-//   void _showDeleteDialog() {
-//     showDialog(
-//       context: context,
-//       builder: (_) =>
-//           AlertDialog(
-//             title: const Text("Delete Account"),
-//             content: const Text(
-//               "Do you want to delete your account permanently?",
-//             ),
-//             actions: [
-//               TextButton(
-//                 onPressed: () => Navigator.pop(context),
-//                 child: const Text("CANCEL"),
-//               ),
-//               ElevatedButton(
-//                 style: ElevatedButton.styleFrom(
-//                   backgroundColor: Colors.red,
-//                 ),
-//                 onPressed: () async {
-//                   Navigator.pop(context); // close dialog
-//
-//                   try {
-//                     final email = await SessionManager.getLoggedUser();
-//                     final role = await SessionManager.getUserRole(); // O or D
-//
-//                     if (email == null || role == null) {
-//                       Fluttertoast.showToast(msg: "User session not found");
-//                       return;
-//                     }
-//
-//                     /// 🔥 1️⃣ CALL DEACTIVATE API
-//                     final result = await DeactivateUserService()
-//                         .deactivateUser(
-//                       type: role,
-//                       emailId: email,
-//                     );
-//
-//                     if (result.toLowerCase().contains("success")) {
-//
-//                       /// 🔥 2️⃣ CLEAR SESSION COMPLETELY
-//                       await SessionManager.clearAll();
-//
-//                       if (!mounted) return;
-//
-//                       /// 🔥 3️⃣ NAVIGATE TO SPLASH
-//                       Navigator.pushAndRemoveUntil(
-//                         context,
-//                         MaterialPageRoute(
-//                           builder: (_) => OnboardingScreen(),
-//                         ),
-//                             (_) => false,
-//                       );
-//                     } else {
-//                       Fluttertoast.showToast(msg: result);
-//                     }
-//                   } catch (e) {
-//                     Fluttertoast.showToast(msg: "Failed to delete account");
-//                   }
-//                 },
-//                 child: const Text("DELETE"),
-//               ),
-//             ],
-//           ),
-//     );
-//   }
-//
-// }
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -643,8 +21,11 @@ class DoctorProfileScreen extends StatefulWidget {
 class _DoctorProfileScreenState extends State<DoctorProfileScreen> {
   String? _doctorName;
   String? _doctorEmail;
-  Uint8List? petPhoto;
   bool _loading = true;
+
+  String? _photoUrl;
+
+  String? _licenceUrl;
 
   @override
   void initState() {
@@ -657,7 +38,9 @@ class _DoctorProfileScreenState extends State<DoctorProfileScreen> {
       final email = await SessionManager.getLoggedUser();
       if (email == null) return;
 
-      final doctor = await DoctorProfileService().getDoctorByEmail(email: email);
+      final doctor = await DoctorProfileService().getDoctorByEmail(
+        email: email,
+      );
 
       if (doctor == null) return;
 
@@ -665,23 +48,19 @@ class _DoctorProfileScreenState extends State<DoctorProfileScreen> {
         _doctorName = doctor["DoctorName"]?.toString();
         _doctorEmail = doctor["EmailID"]?.toString();
         if ((doctor["Photo"] ?? "").toString().isNotEmpty) {
-          petPhoto = _hexToBytes(doctor["Photo"]);
-        }
+          _photoUrl =
+          "${doctor["Photo"]}?t=${DateTime.now().millisecondsSinceEpoch}";        }
+
+        if ((doctor["Licence"] ?? "").toString().isNotEmpty) {
+          _licenceUrl =
+          "${doctor["Licence"]}?t=${DateTime.now().millisecondsSinceEpoch}";        }
         _loading = false;
       });
 
       await SessionManager.saveDoctorName(_doctorName ?? "");
     } catch (e) {
-      setState(() => _loading = false);
+      setState(() => _loading = false);//
     }
-  }
-
-  Uint8List _hexToBytes(String hex) {
-    hex = hex.replaceAll(" ", "");
-    return Uint8List.fromList([
-      for (int i = 0; i < hex.length; i += 2)
-        int.parse(hex.substring(i, i + 2), radix: 16),
-    ]);
   }
 
   @override
@@ -691,15 +70,15 @@ class _DoctorProfileScreenState extends State<DoctorProfileScreen> {
 
     final gradient = isDark
         ? const LinearGradient(
-      colors: [Color(0xFF0F1724), Color(0xFF1C2B3A)],
-      begin: Alignment.topCenter,
-      end: Alignment.bottomCenter,
-    )
+            colors: [Color(0xFF0F1724), Color(0xFF1C2B3A)],
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+          )
         : const LinearGradient(
-      colors: [Color(0xFFB4F0E6), Color(0xFF83CCF1)],
-      begin: Alignment.topCenter,
-      end: Alignment.bottomCenter,
-    );
+            colors: [Color(0xFFB4F0E6), Color(0xFF83CCF1)],
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+          );
 
     final initials = (_doctorName ?? "D")
         .split(" ")
@@ -714,49 +93,62 @@ class _DoctorProfileScreenState extends State<DoctorProfileScreen> {
       child: Scaffold(
         backgroundColor: Colors.transparent,
         appBar: AppBar(
-          title: Text("Profile Settings",
-              style: TextStyle(fontWeight: FontWeight.w700, color: isDark ? Colors.white : Colors.black87)),
+          title: Text(
+            "Profile Settings",
+            style: TextStyle(
+              fontWeight: FontWeight.w700,
+              color: isDark ? Colors.white : Colors.black87,
+            ),
+          ),
           centerTitle: true,
           backgroundColor: Colors.transparent,
           elevation: 0,
-          iconTheme: IconThemeData(color: isDark ? Colors.white : Colors.black87),
+          iconTheme: IconThemeData(
+            color: isDark ? Colors.white : Colors.black87,
+          ),
         ),
         body: SafeArea(
           child: _loading
               ? const Center(child: CircularProgressIndicator())
               : SingleChildScrollView(
-            physics: const BouncingScrollPhysics(),
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-            child: Column(
-              children: [
-                /// 👤 PROFILE CARD WITH SCALE ANIMATION
-                TweenAnimationBuilder(
-                  duration: const Duration(milliseconds: 600),
-                  tween: Tween<double>(begin: 0.8, end: 1.0),
-                  builder: (context, double scale, child) {
-                    return Transform.scale(scale: scale, child: child);
-                  },
-                  child: _buildPremiumProfileCard(isDark, initials),
+                  physics: const BouncingScrollPhysics(),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 10,
+                  ),
+                  child: Column(
+                    children: [
+                      /// 👤 PROFILE CARD WITH SCALE ANIMATION
+                      TweenAnimationBuilder(
+                        duration: const Duration(milliseconds: 600),
+                        tween: Tween<double>(begin: 0.8, end: 1.0),
+                        builder: (context, double scale, child) {
+                          return Transform.scale(scale: scale, child: child);
+                        },
+                        child: _buildPremiumProfileCard(isDark, initials),
+                      ),
+
+                      const SizedBox(height: 30),
+
+                      /// ⚙ SETTINGS SECTION
+                      _buildAnimatedSectionTitle(
+                        isDark,
+                        "Security & Preferences",
+                      ),
+                      const SizedBox(height: 12),
+                      _buildSettingsCard(isDark),
+
+                      const SizedBox(height: 25),
+
+                      /// ℹ EXPANDABLE INFO SECTION
+                      _buildAnimatedSectionTitle(isDark, "Support"),
+                      const SizedBox(height: 12),
+                      _buildExpandableSupportCard(isDark),
+
+                      const SizedBox(height: 40),
+                    ],
+                  ),
                 ),
-
-                const SizedBox(height: 30),
-
-                /// ⚙ SETTINGS SECTION
-                _buildAnimatedSectionTitle(isDark, "Security & Preferences"),
-                const SizedBox(height: 12),
-                _buildSettingsCard(isDark),
-
-                const SizedBox(height: 25),
-
-                /// ℹ EXPANDABLE INFO SECTION
-                _buildAnimatedSectionTitle(isDark, "Support"),
-                const SizedBox(height: 12),
-                _buildExpandableSupportCard(isDark),
-
-                const SizedBox(height: 40),
-              ],
-            ),
-          ),
         ),
       ),
     );
@@ -781,11 +173,17 @@ class _DoctorProfileScreenState extends State<DoctorProfileScreen> {
     return Container(
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
-        color: isDark ? Colors.white.withOpacity(0.08) : Colors.white.withOpacity(0.4),
+        color: isDark
+            ? Colors.white.withOpacity(0.08)
+            : Colors.white.withOpacity(0.4),
         borderRadius: BorderRadius.circular(30),
         border: Border.all(color: Colors.white.withOpacity(0.2)),
         boxShadow: [
-          BoxShadow(color: Colors.black.withOpacity(0.1), blurRadius: 20, offset: const Offset(0, 10)),
+          BoxShadow(
+            color: Colors.black.withOpacity(0.1),
+            blurRadius: 20,
+            offset: const Offset(0, 10),
+          ),
         ],
       ),
       child: Column(
@@ -796,40 +194,174 @@ class _DoctorProfileScreenState extends State<DoctorProfileScreen> {
               CircleAvatar(
                 radius: 60,
                 backgroundColor: Colors.blue.withOpacity(0.2),
-                backgroundImage: petPhoto != null ? MemoryImage(petPhoto!) : null,
-                child: petPhoto == null
-                    ? Text(initials, style: const TextStyle(fontSize: 32, fontWeight: FontWeight.bold, color: Colors.blue))
+                backgroundImage: (_photoUrl != null && _photoUrl!.isNotEmpty)
+                    ? NetworkImage(_photoUrl!)
+                    : null,
+                child: _photoUrl == null || _photoUrl!.isEmpty
+                    ? Text(
+                        initials,
+                        style: const TextStyle(
+                          fontSize: 32,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.blue,
+                        ),
+                      )
                     : null,
               ),
               CircleAvatar(
                 radius: 18,
                 backgroundColor: Colors.blue,
                 child: IconButton(
-                  icon: const Icon(Icons.camera_alt, size: 16, color: Colors.white),
-                  onPressed: () { /* Logic for changing photo */ },
+                  icon: const Icon(
+                    Icons.camera_alt,
+                    size: 16,
+                    color: Colors.white,
+                  ),
+                  onPressed: () {
+                    /* Logic for changing photo */
+                  },
                 ),
-              )
+              ),
             ],
           ),
           const SizedBox(height: 16),
           Text(
             "Dr. ${_doctorName ?? ""}",
-            style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: isDark ? Colors.white : Colors.black),
+            style: TextStyle(
+              fontSize: 24,
+              fontWeight: FontWeight.bold,
+              color: isDark ? Colors.white : Colors.black,
+            ),
           ),
           Text(
             _doctorEmail ?? "",
-            style: TextStyle(fontSize: 14, color: isDark ? Colors.white60 : Colors.black54),
-          ),
+            style: TextStyle(
+              fontSize: 14,
+              color: isDark ? Colors.white60 : Colors.black54,
+            ),
+          ), //
+
+          const SizedBox(height: 12),
+
+          if (_licenceUrl != null && _licenceUrl!.isNotEmpty)
+            InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: () {
+                showDialog(
+                  context: context,
+                  builder: (_) => Dialog(
+                    backgroundColor: Colors.transparent,
+                    insetPadding: const EdgeInsets.all(8),
+                    child: Stack(
+                      children: [
+                        /// BIG LICENCE IMAGE
+                        SizedBox(
+                          width: double.infinity,
+                          height: MediaQuery.of(context).size.height * 0.85,
+
+                          child: InteractiveViewer(
+                            minScale: 1,
+                            maxScale: 5,
+
+                            child: Center(
+                              child: Image.network(
+                                _licenceUrl!,
+                                fit: BoxFit.contain,
+
+                                loadingBuilder: (context, child, progress) {
+                                  if (progress == null) return child;
+
+                                  return const Center(
+                                    child: CircularProgressIndicator(),
+                                  );
+                                },
+
+                                errorBuilder: (_, __, ___) {
+                                  return const Center(
+                                    child: Text(
+                                      "Unable to load licence",
+                                      style: TextStyle(color: Colors.white),
+                                    ),
+                                  );
+                                },
+                              ),
+                            ),
+                          ),
+                        ),
+
+                        /// SMALL CLOSE BUTTON
+                        Positioned(
+                          top: 12,
+                          right: 12,
+                          child: Container(
+                            width: 30,
+                            height: 30,
+                            decoration: BoxDecoration(
+                              color: Colors.black54,
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: IconButton(
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(),
+                              icon: const Icon(
+                                Icons.close,
+                                color: Colors.white,
+                                size: 16,
+                              ),
+                              onPressed: () {
+                                Navigator.pop(context);
+                              },
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 10,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.blue.withOpacity(0.15),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: Colors.blue.withOpacity(0.25)),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: const [
+                    Icon(Icons.verified_outlined, color: Colors.blue, size: 18),
+
+                    SizedBox(width: 8),
+
+                    Text(
+                      "View Licence",
+                      style: TextStyle(
+                        color: Colors.blue,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           const SizedBox(height: 20),
           ElevatedButton.icon(
             onPressed: () async {
               if (_doctorEmail == null) return;
               final result = await Navigator.push(
                 context,
-                MaterialPageRoute(builder: (_) => DoctorProfileUpdatePage(email: _doctorEmail!)),
+                MaterialPageRoute(
+                  builder: (_) => DoctorProfileUpdatePage(email: _doctorEmail!),
+                ),
               );
-              if (result != null && result["doctorName"] != null) {
-                setState(() => _doctorName = result["doctorName"]);
+
+              /// 🔥 ONLY RELOAD IF UPDATE SUCCESS
+              if (result != null && result["updated"] == true) {
+                await _loadDoctorInfo();
               }
             },
             icon: const Icon(Icons.edit_note),
@@ -837,7 +369,9 @@ class _DoctorProfileScreenState extends State<DoctorProfileScreen> {
             style: ElevatedButton.styleFrom(
               backgroundColor: Colors.blue,
               foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(15),
+              ),
               elevation: 0,
               minimumSize: const Size(double.infinity, 45),
             ),
@@ -856,8 +390,14 @@ class _DoctorProfileScreenState extends State<DoctorProfileScreen> {
           Consumer<ThemeNotifier>(
             builder: (_, theme, __) {
               return SwitchListTile(
-                secondary: const Icon(Icons.dark_mode_outlined, color: Colors.orangeAccent),
-                title: const Text("Dark Theme", style: TextStyle(fontWeight: FontWeight.w600)),
+                secondary: const Icon(
+                  Icons.dark_mode_outlined,
+                  color: Colors.orangeAccent,
+                ),
+                title: const Text(
+                  "Dark Theme",
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
                 value: theme.isDark,
                 activeColor: Colors.blue,
                 onChanged: (_) => theme.toggleTheme(),
@@ -873,7 +413,10 @@ class _DoctorProfileScreenState extends State<DoctorProfileScreen> {
             iconBgColor: Colors.purple.withOpacity(0.15),
             iconColor: Colors.purple,
             onTap: () {
-              Navigator.push(context, MaterialPageRoute(builder: (_) => const ChangePasswordScreen()));
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const ChangePasswordScreen()),
+              );
             },
           ),
           const Divider(height: 1, indent: 60),
@@ -881,7 +424,7 @@ class _DoctorProfileScreenState extends State<DoctorProfileScreen> {
           /// Logout
           _profileTile(
             icon: Icons.logout_rounded,
-            title: "Logout Out",
+            title: "Logout",
             iconBgColor: Colors.red.withOpacity(0.15),
             iconColor: Colors.red,
             onTap: _showLogoutDialog,
@@ -894,7 +437,10 @@ class _DoctorProfileScreenState extends State<DoctorProfileScreen> {
             title: "Delete Account",
             iconColor: Colors.redAccent,
             iconBgColor: Colors.red.withOpacity(0.05),
-            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) =>  DeleteAccountPage())),
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => DeleteAccountPage()),
+            ),
           ),
         ],
       ),
@@ -906,7 +452,10 @@ class _DoctorProfileScreenState extends State<DoctorProfileScreen> {
       isDark,
       child: ExpansionTile(
         leading: const Icon(Icons.help_outline, color: Colors.blue),
-        title: const Text("About & Support", style: TextStyle(fontWeight: FontWeight.w600)),
+        title: const Text(
+          "About & Support",
+          style: TextStyle(fontWeight: FontWeight.w600),
+        ),
         shape: const Border(), // Removes default border
         children: [
           Padding(
@@ -920,15 +469,23 @@ class _DoctorProfileScreenState extends State<DoctorProfileScreen> {
                   iconBgColor: Colors.purple.withOpacity(0.15),
                   iconColor: Colors.purple,
                   onTap: () {
-                    Navigator.push(context, MaterialPageRoute(builder: (_) => const AboutUsScreen()));
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const AboutUsScreen()),
+                    );
                   },
                 ),
-                Text("App Version: 1.0.2", style: TextStyle(color: isDark ? Colors.white60 : Colors.black54)),
+                Text(
+                  "App Version: 1.0.2",
+                  style: TextStyle(
+                    color: isDark ? Colors.white60 : Colors.black54,
+                  ),
+                ),
                 const SizedBox(height: 8),
                 //const Text("Need help? Contact us at support@clinic.com", style: TextStyle(color: Colors.blue, fontSize: 13)),
               ],
             ),
-          )
+          ),
         ],
       ),
     );
@@ -938,7 +495,9 @@ class _DoctorProfileScreenState extends State<DoctorProfileScreen> {
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
-        color: isDark ? Colors.white.withOpacity(0.05) : Colors.white.withOpacity(0.3),
+        color: isDark
+            ? Colors.white.withOpacity(0.05)
+            : Colors.white.withOpacity(0.3),
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: Colors.white.withOpacity(0.1)),
       ),
@@ -956,54 +515,55 @@ class _DoctorProfileScreenState extends State<DoctorProfileScreen> {
     return ListTile(
       leading: Container(
         padding: const EdgeInsets.all(8),
-        decoration: BoxDecoration(color: iconBgColor, borderRadius: BorderRadius.circular(10)),
+        decoration: BoxDecoration(
+          color: iconBgColor,
+          borderRadius: BorderRadius.circular(10),
+        ),
         child: Icon(icon, color: iconColor, size: 22),
       ),
-      title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
+      title: Text(
+        title,
+        style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
+      ),
       trailing: const Icon(Icons.chevron_right, size: 20),
       onTap: onTap,
     );
   }
+
   void _showLogoutDialog() {
     showDialog(
       context: context,
-      builder: (_) =>
-          AlertDialog(
-            title: const Text("Logout"),
-            content: const Text(
-                "Do you want to logout?"),
-            actions: [
-              TextButton(
-                onPressed: () =>
-                    Navigator.pop(context),
-                child: const Text("CANCEL"),
-              ),
-              ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.red),
-                onPressed: () async {
-                  Navigator.pop(context);
-
-                  await SessionManager.setLastAlertCount(0);
-
-                  await SessionManager.logout();
-
-                  if (!mounted) return;
-
-                  Navigator.pushAndRemoveUntil(
-                    context,
-                    MaterialPageRoute(
-                        builder: (_) =>
-                            OwnerLoginPage()),
-                        (_) => false,
-                  );
-                },
-                child: const Text("YES"),
-              ),
-            ],
+      builder: (_) => AlertDialog(
+        title: const Text("Logout"),
+        content: const Text("Do you want to logout?"),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text("CANCEL"),
           ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () async {
+              Navigator.pop(context);
+
+              await SessionManager.setLastAlertCount(0);
+
+              await SessionManager.logout();
+
+              if (!mounted) return;
+
+              Navigator.pushAndRemoveUntil(
+                context,
+                MaterialPageRoute(builder: (_) => OwnerLoginPage()),
+                (_) => false,
+              );
+            },
+            child: const Text("YES"),
+          ),
+        ],
+      ),
     );
   }
 
-// ... (Keep your _showLogoutDialog and _showDeleteDialog methods the same as your original code)
+  // ... (Keep your _showLogoutDialog and _showDeleteDialog methods the same as your original code)
 }

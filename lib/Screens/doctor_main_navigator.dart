@@ -801,6 +801,7 @@ import '../api/doctor_profile_service.dart';
 import '../api/doctoralerts_service.dart';
 import '../api/microchipsearch_service.dart';
 import '../api/owner_details_service.dart';
+import '../service/microchipAd.dart';
 import '../session_manager.dart';
 import '../theme_notifier.dart';
 import 'DoctorSchedulescreen.dart';
@@ -863,6 +864,20 @@ class _DoctorhomescreenState extends State<Doctorhomescreen> with SingleTickerPr
     _loadCachedDoctorName();
     _loadDoctorAndOwners();
     _startAutoSlide();
+
+    // WidgetsBinding.instance.addPostFrameCallback((_) {
+    //   Future.delayed(const Duration(seconds: 1), () {
+    //     showDialog(
+    //       context: context,
+    //       barrierDismissible: false,
+    //       builder: (_) => const MicrochipAdPopup(),
+    //     );
+    //   });
+    //   // if (_alertCount > 0 && !_shownAlertBanner) {
+    //   //   _shownAlertBanner = true;
+    //   //   _showAlertBanner(context);
+    //   // }
+    // });
   }
 
   @override

@@ -1,6 +1,3 @@
-import 'dart:convert';
-import 'dart:typed_data';
-
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:fluttertoast/fluttertoast.dart';
@@ -17,6 +14,7 @@ import '../session_manager.dart';
 import '../theme_notifier.dart';
 import 'dart:io';
 import 'owner_allappointment_screen.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 
 class DoctorDetailScreen extends StatefulWidget {
   final Map<String, String> doctor;
@@ -484,33 +482,49 @@ class _DoctorDetailScreenState extends State<DoctorDetailScreen>
   }
 
   Widget _doctorImage() {
-    final String? hexImage = widget.doctor['photo'];
-    final String gender = (widget.doctor['gender'] ?? '')
+    final String? imageUrl = widget.doctor['photo'];
+
+    final String gender =
+    (widget.doctor['gender'] ?? '')
         .toString()
         .toUpperCase();
 
-    // 🧠 Gender fallback
-    final String fallbackAsset = gender == "F" || gender == "FEMALE"
+    /// 🔥 FALLBACK IMAGE
+    final String fallbackAsset =
+    gender == "F" || gender == "FEMALE"
         ? "assets/femaledoc.png"
         : "assets/maledoc.png";
 
-    // ✅ NO IMAGE → fallback
-    if (hexImage == null || hexImage.isEmpty) {
-      return Image.asset(fallbackAsset, fit: BoxFit.cover);
+    /// 🚫 NO IMAGE
+    if (imageUrl == null || imageUrl.isEmpty) {
+      return Image.asset(
+        fallbackAsset,
+        fit: BoxFit.cover,
+      );
     }
 
-    // ✅ IMAGE EXISTS → render safely
-    try {
-      return Image.memory(
-        _hexToBytes(hexImage),
-        fit: BoxFit.cover,
-        gaplessPlayback: true,
-        filterQuality: FilterQuality.medium, // ⚡ faster than high
-      );
-    } catch (_) {
-      // 🚨 corrupt hex → fallback
-      return Image.asset(fallbackAsset, fit: BoxFit.cover);
-    }
+    /// ✅ LOAD FROM URL
+    return CachedNetworkImage(
+      imageUrl: imageUrl,
+      fit: BoxFit.cover,
+
+      placeholder: (_, __) => const Center(
+        child: SizedBox(
+          width: 22,
+          height: 22,
+          child: CircularProgressIndicator(
+            strokeWidth: 2,
+          ),
+        ),
+      ),
+
+      errorWidget: (_, __, ___) {
+        return Image.asset(
+          fallbackAsset,
+          fit: BoxFit.cover,
+        );
+      },
+    );
   }
 
   Widget _detailsTab(bool isDark) {
@@ -741,7 +755,10 @@ class _DoctorDetailScreenState extends State<DoctorDetailScreen>
                   child: Text(pet["PetName"]),
                 );
               }).toList(),
-              onChanged: (v) => setState(() => _selectedPet = v),
+              // 🔒 Disable dropdown in reschedule mode
+              onChanged: widget.isReschedule
+                  ? null
+                  : (v) => setState(() => _selectedPet = v),
             ),
 
           const SizedBox(height: 12),
@@ -917,15 +934,6 @@ class _DoctorDetailScreenState extends State<DoctorDetailScreen>
     }
   }
 
-  Uint8List _hexToBytes(String hex) {
-    final cleaned = hex.replaceAll(RegExp(r'[^0-9a-fA-F]'), '');
-    final result = Uint8List(cleaned.length ~/ 2);
-
-    for (int i = 0; i < cleaned.length; i += 2) {
-      result[i ~/ 2] = int.parse(cleaned.substring(i, i + 2), radix: 16);
-    }
-    return result;
-  }
 
   Widget _calendarSelector() {
     if (_loadingSchedule) {

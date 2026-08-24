@@ -4,7 +4,7 @@ description: "A new Flutter project."
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 
-version: 1.0.8+9
+version: 1.0.25+26
 
 environment:
   sdk: ^3.8.1
@@ -14,10 +14,10 @@ dependencies:
     sdk: flutter
 
   cupertino_icons: ^1.0.8
-  smooth_page_indicator: ^2.0.1
-  lottie: ^3.3.2
+  smooth_page_indicator: ^1.2.0+3
+  lottie: ^3.3.1
   fluttertoast: ^9.0.0
-  google_fonts: ^8.0.2
+  google_fonts: ^6.2.1
   http: ^1.6.0
   shared_preferences: ^2.2.2
   image_picker: ^1.0.7
@@ -40,7 +40,7 @@ dependencies:
   open_file: ^3.5.11
   external_path: ^2.2.0
   intl: 0.20.2
-  geolocator: ^14.0.2
+  geolocator: ^13.0.1
   geocoding: ^4.0.0
   location: ^8.0.1
   google_maps_flutter: ^2.9.0
@@ -49,9 +49,20 @@ dependencies:
   mobile_scanner: ^7.2.0
   flutter_local_notifications: ^19.5.0
   flutter_animate: ^4.5.2
-  table_calendar: ^3.2.0
+  facebook_app_events: ^0.27.2
+  firebase_analytics: ^10.8.9
+  package_info_plus: ^4.0.0
+  table_calendar: ^3.1.2
+  cached_network_image: ^3.4.1
+  flutter_cache_manager: ^3.4.1
+  flutter_dotenv: ^5.2.1
+  flutter_markdown: ^0.7.7+1
+  uuid: ^4.5.1
+  pdf: ^3.11.3
+  printing: ^5.14.2
   timezone: ^0.10.1
   flutter_timezone: ^4.1.1
+
 
 
 dev_dependencies:
@@ -68,31 +79,33 @@ flutter_launcher_icons:
 
 flutter:
 
-    uses-material-design: true
+  uses-material-design: true
 
   # To add assets to your application, add an assets section, like this:
-    assets:
-     - assets/images2.png
-     - assets/petimage1.jpg
-     - assets/petimage3.png
-     - assets/animation/Calender.json
-     - assets/dogimage1.jpg
-     - assets/nobackgroundpet.png
-     - assets/petimage4.png
-     - assets/img1.png
-     - assets/clinic.png
-     - assets/clinic2.png
-     - assets/clinic3.png
-     - assets/maledoc.png
-     - assets/femaledoc.png
-     - assets/PetPholio(1).png
-#     - assets/logonewnew.png
-     - assets/logonew1.png
-     - assets/logo.png
-     - assets/appname.png
-     - assets/SafeMyPet_iOS_Logo.png
-     - assets/owner.png
-     - assets/img.png
+  assets:
+    - assets/images2.png
+    - assets/petimage1.jpg
+    - assets/petimage3.png
+    - assets/animation/Calender.json
+    - assets/dogimage1.jpg
+    - assets/nobackgroundpet.png
+    - assets/petimage4.png
+    - assets/img1.png
+    - assets/clinic.png
+    - assets/clinic2.png
+    - assets/clinic3.png
+    - assets/maledoc.png
+    - assets/femaledoc.png
+    - assets/PetPholio(1).png
+    #     - assets/logonewnew.png
+    - assets/logonew1.png
+    - assets/logo.png
+    - assets/appname.png
+    - assets/SafeMyPet_iOS_Logo.png
+    - assets/owner.png
+    - assets/img.png
+    - assets/ad.png
+#     - .env
 
 
 

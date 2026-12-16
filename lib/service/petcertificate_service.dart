@@ -1,6 +1,8 @@
+import 'dart:io';
 import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
@@ -620,6 +622,7 @@ class _Palette {
   static const muted = PdfColor.fromInt(0xFF6B7280);
 }*/
 import 'package:flutter/foundation.dart';
+import 'package:share_plus/share_plus.dart';
 class PetCertificateService {
   const PetCertificateService._();
 
@@ -627,14 +630,307 @@ class PetCertificateService {
   static const String fixedQrUrl =
       "http://m-techinnovations.co.in/AnimalTag/Masters/Index";
 
+//   static Future<void> generate({
+//     required Map<String, dynamic> pet,
+//     required String? ownerName,
+//     required String? ownerMobile,
+//     required List<Map<String, dynamic>> medicalHistory,
+//     required List<Map<String, dynamic>> doctorList,
+//
+//     // Image already available on Pet Details screen.
+//     Uint8List? petPhotoBytes,
+//   }) async {
+//     try {
+//       debugPrint("========================================");
+//       debugPrint("PET CERTIFICATE: START");
+//       debugPrint("========================================");
+//
+//       // ---------------------------------------------------------------------
+//       // PHOTO
+//       // ---------------------------------------------------------------------
+//
+//       Uint8List? finalPhotoBytes = petPhotoBytes;
+//
+//       if (finalPhotoBytes != null &&
+//           finalPhotoBytes.isNotEmpty) {
+//         debugPrint(
+//           "CERTIFICATE: Using local pet photo "
+//               "(${finalPhotoBytes.length} bytes)",
+//         );
+//       } else {
+//         debugPrint(
+//           "CERTIFICATE: Local photo unavailable",
+//         );
+//
+//         // Existing pet photo URL is only a fallback.
+//         finalPhotoBytes = await _fetchPetPhoto(
+//           pet["Photo"]?.toString(),
+//         );
+//       }
+//
+//       // ---------------------------------------------------------------------
+//       // BUILD PDF
+//       // ---------------------------------------------------------------------
+//
+//       debugPrint(
+//         "CERTIFICATE: Building PDF...",
+//       );
+//
+//       final pdfBytes = await _buildPdf(
+//         pet: pet,
+//         ownerName: _valueOrNotAvailable(
+//           ownerName,
+//         ),
+//         ownerMobile: _valueOrNotAvailable(
+//           ownerMobile,
+//         ),
+//         medicalHistory: medicalHistory,
+//         doctorList: doctorList,
+//         petPhotoBytes: finalPhotoBytes,
+//       );
+//
+//       debugPrint(
+//         "CERTIFICATE: PDF generated "
+//             "(${pdfBytes.length} bytes)",
+//       );
+//
+//       // ---------------------------------------------------------------------
+//       // OPEN PDF
+//       // ---------------------------------------------------------------------
+//
+//       debugPrint(
+//         "CERTIFICATE: Opening PDF...",
+//       );
+// // ---------------------------------------------------------------------
+// // SAVE / OPEN PDF
+// // ---------------------------------------------------------------------
+//
+//       if (Platform.isIOS) {
+//         debugPrint(
+//           "CERTIFICATE: iOS detected",
+//         );
+//
+//         await _saveAndSharePdfOnIOS(
+//           pdfBytes,
+//           pet,
+//         );
+//       } else {
+//         // ---------------------------------------------------------------
+//         // ANDROID
+//         // ---------------------------------------------------------------
+//         //
+//         // Keep existing Android behaviour exactly as before.
+//         //
+//
+//         debugPrint(
+//           "CERTIFICATE: Android - Opening PDF...",
+//         );
+//
+//         await Printing.layoutPdf(
+//           onLayout: (PdfPageFormat format) async {
+//             return pdfBytes;
+//           },
+//         );
+//
+//         debugPrint(
+//           "CERTIFICATE: Android PDF opened successfully",
+//         );
+//       }
+//
+//       debugPrint(
+//         "CERTIFICATE: PDF opened successfully",
+//       );
+//
+//       debugPrint("========================================");
+//       debugPrint("PET CERTIFICATE: COMPLETE");
+//       debugPrint("========================================");
+//     } catch (e, stackTrace) {
+//       debugPrint(
+//         "PET CERTIFICATE ERROR: $e",
+//       );
+//
+//       debugPrint(
+//         "PET CERTIFICATE STACKTRACE:\n$stackTrace",
+//       );
+//
+//       // Do NOT convert this to "Poor internet connection".
+//       //
+//       // PDF generation itself does not require internet.
+//       rethrow;
+//     }
+//   }
+
+  // ---------------------------------------------------------------------------
+  // PET PHOTO
+  // ---------------------------------------------------------------------------
+
+  static Future<void> _saveAndSharePdfOnIOS(
+      Uint8List pdfBytes,
+      Map<String, dynamic> pet,
+      ) async {
+    try {
+      debugPrint(
+        "========================================",
+      );
+
+      debugPrint(
+        "CERTIFICATE IOS: Saving PDF...",
+      );
+
+      // ---------------------------------------------------------------
+      // GET IOS DOCUMENTS DIRECTORY
+      // ---------------------------------------------------------------
+
+      final directory =
+      await getApplicationDocumentsDirectory();
+
+      debugPrint(
+        "CERTIFICATE IOS: Documents directory = "
+            "${directory.path}",
+      );
+
+      // ---------------------------------------------------------------
+      // CREATE SAFE FILE NAME
+      // ---------------------------------------------------------------
+
+      final petName = _safeFileName(
+        pet["PetName"],
+      );
+
+      final microchip = _safeFileName(
+        pet["Microchip"],
+      );
+
+      final String fileName;
+
+      if (microchip != "Not_Available") {
+        fileName =
+        "Pet_Certificate_${petName}_$microchip.pdf";
+      } else {
+        fileName =
+        "Pet_Certificate_$petName.pdf";
+      }
+
+      final file = File(
+        "${directory.path}/$fileName",
+      );
+
+      // ---------------------------------------------------------------
+      // WRITE PDF
+      // ---------------------------------------------------------------
+
+      await file.writeAsBytes(
+        pdfBytes,
+        flush: true,
+      );
+
+      debugPrint(
+        "CERTIFICATE IOS: PDF saved successfully",
+      );
+
+      debugPrint(
+        "CERTIFICATE IOS: File = ${file.path}",
+      );
+
+      debugPrint(
+        "CERTIFICATE IOS: Size = ${pdfBytes.length} bytes",
+      );
+
+      // ---------------------------------------------------------------
+      // VERIFY FILE
+      // ---------------------------------------------------------------
+
+      final exists = await file.exists();
+
+      if (!exists) {
+        throw Exception(
+          "PDF file was not created",
+        );
+      }
+
+      final fileSize = await file.length();
+
+      debugPrint(
+        "CERTIFICATE IOS: Verified file size = "
+            "$fileSize bytes",
+      );
+
+      // ---------------------------------------------------------------
+      // OPEN IOS SHARE / SAVE SHEET
+      // ---------------------------------------------------------------
+
+      debugPrint(
+        "CERTIFICATE IOS: Opening iOS share sheet...",
+      );
+
+      final result =
+      await SharePlus.instance.share(
+        ShareParams(
+          title: "Pet Certificate",
+          text: "Pet Registration Certificate",
+          files: [
+            XFile(
+              file.path,
+              mimeType: "application/pdf",
+            ),
+          ],
+          fileNameOverrides: [
+            fileName,
+          ],
+        ),
+      );
+
+      debugPrint(
+        "CERTIFICATE IOS: Share result = "
+            "${result.status}",
+      );
+
+      debugPrint(
+        "CERTIFICATE IOS: COMPLETE",
+      );
+
+      debugPrint(
+        "========================================",
+      );
+    } catch (e, stackTrace) {
+      debugPrint(
+        "CERTIFICATE IOS SAVE ERROR: $e",
+      );
+
+      debugPrint(
+        "CERTIFICATE IOS STACKTRACE:\n$stackTrace",
+      );
+
+      rethrow;
+    }
+  }
+
+  static String _safeFileName(dynamic value) {
+    if (value == null) {
+      return "Not_Available";
+    }
+
+    final text = value.toString().trim();
+
+    if (text.isEmpty ||
+        text.toLowerCase() == "null" ||
+        text.toLowerCase() == "n/a") {
+      return "Not_Available";
+    }
+
+    // Remove characters that are problematic in filenames.
+    return text.replaceAll(
+      RegExp(r'[\\/:*?"<>|]'),
+      "_",
+    );
+  }
+
   static Future<void> generate({
     required Map<String, dynamic> pet,
     required String? ownerName,
     required String? ownerMobile,
     required List<Map<String, dynamic>> medicalHistory,
     required List<Map<String, dynamic>> doctorList,
-
-    // Image already available on Pet Details screen.
     Uint8List? petPhotoBytes,
   }) async {
     try {
@@ -659,7 +955,6 @@ class PetCertificateService {
           "CERTIFICATE: Local photo unavailable",
         );
 
-        // Existing pet photo URL is only a fallback.
         finalPhotoBytes = await _fetchPetPhoto(
           pet["Photo"]?.toString(),
         );
@@ -692,26 +987,53 @@ class PetCertificateService {
       );
 
       // ---------------------------------------------------------------------
-      // OPEN PDF
+      // IOS / ANDROID
       // ---------------------------------------------------------------------
 
+      if (Platform.isIOS) {
+        // ===============================================================
+        // IOS
+        // ===============================================================
+
+        debugPrint(
+          "CERTIFICATE: iOS detected",
+        );
+
+        await _saveAndSharePdfOnIOS(
+          pdfBytes,
+          pet,
+        );
+      } else {
+        // ===============================================================
+        // ANDROID
+        // ===============================================================
+
+        debugPrint(
+          "CERTIFICATE: Android - Opening PDF...",
+        );
+
+        await Printing.layoutPdf(
+          onLayout: (PdfPageFormat format) async {
+            return pdfBytes;
+          },
+        );
+
+        debugPrint(
+          "CERTIFICATE: Android PDF opened successfully",
+        );
+      }
+
       debugPrint(
-        "CERTIFICATE: Opening PDF...",
-      );
-
-      await Printing.layoutPdf(
-        onLayout: (PdfPageFormat format) async {
-          return pdfBytes;
-        },
+        "========================================",
       );
 
       debugPrint(
-        "CERTIFICATE: PDF opened successfully",
+        "PET CERTIFICATE: COMPLETE",
       );
 
-      debugPrint("========================================");
-      debugPrint("PET CERTIFICATE: COMPLETE");
-      debugPrint("========================================");
+      debugPrint(
+        "========================================",
+      );
     } catch (e, stackTrace) {
       debugPrint(
         "PET CERTIFICATE ERROR: $e",
@@ -721,16 +1043,9 @@ class PetCertificateService {
         "PET CERTIFICATE STACKTRACE:\n$stackTrace",
       );
 
-      // Do NOT convert this to "Poor internet connection".
-      //
-      // PDF generation itself does not require internet.
       rethrow;
     }
   }
-
-  // ---------------------------------------------------------------------------
-  // PET PHOTO
-  // ---------------------------------------------------------------------------
 
   static Future<Uint8List?> _fetchPetPhoto(
       String? photo,
@@ -994,9 +1309,6 @@ class PetCertificateService {
               height: _Spacing.section,
             ),
 
-            // ---------------------------------------------------------------
-            // MICROCHIP DETAILS
-            // ---------------------------------------------------------------
 
             _sectionHeader(
               "Microchip Details",
@@ -1031,9 +1343,6 @@ class PetCertificateService {
               height: 22,
             ),
 
-            // ---------------------------------------------------------------
-            // QR VERIFICATION
-            // ---------------------------------------------------------------
 
             _buildVerificationBlock(
               qrUrl: _getQrUrl(pet),

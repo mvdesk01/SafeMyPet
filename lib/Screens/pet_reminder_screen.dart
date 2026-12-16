@@ -1,6 +1,10 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:fluttertoast/fluttertoast.dart';
 import 'package:intl/intl.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:provider/provider.dart';
 
 import '../core/service/notification_service.dart';
@@ -91,30 +95,87 @@ class _PetReminderScreenState extends State<PetReminderScreen> {
     setState(() {});
   }
 
-  Future<void> _saveReminder(ReminderModel reminder) async {
+  Future<void> _saveReminder(
+      ReminderModel reminder,
+      ) async {
     try {
-      await ReminderStorage.save(reminders);
-      await NotificationService.instance.scheduleReminder(reminder);
+      // ==========================================================
+      // REMINDER ENABLED
+      // ==========================================================
 
-      if (mounted) {
-        Navigator.pop(context);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Reminder updated successfully'),
-            behavior: SnackBarBehavior.floating,
+      if (reminder.enabled) {
+        final permissionGranted = await _ensureReminderPermission();
+
+        if (!permissionGranted) {
+          debugPrint(
+            'Reminder NOT saved because permission is denied.',
+          );
+
+          return;
+        }
+      }
+
+      // ==========================================================
+      // SAVE
+      // ==========================================================
+
+      await ReminderStorage.save(reminders);
+
+      // ==========================================================
+      // SCHEDULE / CANCEL
+      // ==========================================================
+
+      if (reminder.enabled) {
+        await NotificationService.instance
+            .scheduleReminder(reminder);
+      } else {
+        await NotificationService.instance
+            .cancelReminder(reminder.id);
+      }
+
+      // ==========================================================
+      // SUCCESS
+      // ==========================================================
+
+      if (!mounted) {
+        return;
+      }
+
+      Navigator.pop(context);
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Reminder updated successfully',
           ),
-        );
-      }
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+
       setState(() {});
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not schedule reminder: $e')),
-        );
+    } catch (e, stackTrace) {
+      debugPrint(
+        'Reminder save error: $e',
+      );
+
+      debugPrint(
+        'StackTrace:\n$stackTrace',
+      );
+
+      if (!mounted) {
+        return;
       }
+      Fluttertoast.showToast(msg: "Could not schedule reminder: $e");
+      // ScaffoldMessenger.of(context).showSnackBar(
+      //   SnackBar(
+      //     content: Text(
+      //       'Could not schedule reminder: $e',
+      //     ),
+      //     behavior: SnackBarBehavior.floating,
+      //   ),
+      // );
     }
   }
-
   @override
   Widget build(BuildContext context) {
     final themeNotifier = Provider.of<ThemeNotifier>(context);
@@ -256,19 +317,69 @@ class _PetReminderScreenState extends State<PetReminderScreen> {
                 Switch.adaptive(
                   value: reminder.enabled,
                   activeColor: Colors.blue.shade400,
-                  onChanged: (value) {
+                  onChanged: (value) async {
+                    // User is disabling the reminder
+                    if (!value) {
+                      setState(() {
+                        reminder.enabled = false;
+                      });
+
+                      await ReminderStorage.save(reminders);
+
+                      await NotificationService.instance.cancelReminder(
+                        reminder.id,
+                      );
+
+                      return;
+                    }
+
+                    // User is enabling the reminder.
+                    // Check notification/exact-alarm permission FIRST.
+                    final permissionGranted =
+                    await _ensureReminderPermission();
+
+                    if (!permissionGranted) {
+                      // Permission denied.
+                      // Do NOT enable the switch.
+                      return;
+                    }
+
+                    if (!mounted) return;
+
+                    // Permission is available.
                     setState(() {
-                      reminder.enabled = value;
+                      reminder.enabled = true;
                     });
-                    ReminderStorage.save(reminders);
-                    if (value) {
-                      NotificationService.instance.scheduleReminder(reminder);
-                    } else {
-                      // Optionally cancel the notification here if cancel method exists
+
+                    try {
+                      await ReminderStorage.save(reminders);
+
+                      await NotificationService.instance.scheduleReminder(
+                        reminder,
+                      );
+                    } catch (e, stackTrace) {
+                      debugPrint(
+                        'Reminder toggle error: $e',
+                      );
+
+                      debugPrint(
+                        'StackTrace:\n$stackTrace',
+                      );
+
+                      if (!mounted) return;
+
+                      setState(() {
+                        reminder.enabled = false;
+                      });
+
+                      await ReminderStorage.save(reminders);
+
+                      Fluttertoast.showToast(
+                        msg: 'Could not enable reminder: $e',
+                      );
                     }
                   },
-                ),
-              ],
+                ),              ],
             ),
           ),
         ),
@@ -313,6 +424,120 @@ class _PetReminderScreenState extends State<PetReminderScreen> {
       case RepeatType.yearly: return "Yearly";
     }
   }
+
+  Future<bool> _ensureReminderPermission() async {
+    final service = NotificationService.instance;
+
+    // ------------------------------------------------------------
+    // First check current permission
+    // ------------------------------------------------------------
+
+    final status =
+    await service.checkReminderPermissions();
+
+    if (status == ReminderPermissionStatus.granted) {
+      debugPrint(
+        'Reminder permission already granted.',
+      );
+
+      return true;
+    }
+
+    // ------------------------------------------------------------
+    // Try requesting permission
+    // ------------------------------------------------------------
+
+    debugPrint(
+      'Reminder permission not granted. Requesting...',
+    );
+
+    final granted =
+    await service.ensureReminderPermissions();
+
+    if (granted) {
+      debugPrint(
+        'Reminder permission granted.',
+      );
+
+      return true;
+    }
+
+    // ------------------------------------------------------------
+    // Permission still denied
+    // ------------------------------------------------------------
+
+    if (!mounted) {
+      return false;
+    }
+
+    final shouldOpenSettings =
+    await _showNotificationPermissionDialog(
+      status,
+    );
+
+    if (shouldOpenSettings) {
+      await openAppSettings();
+    }
+
+    return false;
+  }
+
+  Future<bool> _showNotificationPermissionDialog(ReminderPermissionStatus status,) async {
+    final isExactAlarm =
+        status == ReminderPermissionStatus.exactAlarmDenied;
+
+    return await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        String title;
+        String message;
+
+        if (isExactAlarm) {
+          title = "Allow Exact Alarms";
+
+          message =
+          "Exact alarm permission is required to deliver "
+              "your pet reminders at the selected time. "
+              "Please enable it in Settings.";
+        } else {
+          title = "Allow Notifications";
+
+          if (Platform.isIOS) {
+            message =
+            "SafeMyPet needs notification permission to "
+                "send your pet reminders. Please enable "
+                "Notifications, Sounds and Badges in Settings.";
+          } else {
+            message =
+            "SafeMyPet needs notification permission to "
+                "send your pet reminders. Please enable "
+                "notifications in Settings.";
+          }
+        }
+
+        return AlertDialog(
+          title: Text(title),
+          content: Text(message),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.of(dialogContext).pop(false);
+              },
+              child: const Text("Not Now"),
+            ),
+            FilledButton(
+              onPressed: () {
+                Navigator.of(dialogContext).pop(true);
+              },
+              child: const Text("Open Settings"),
+            ),
+          ],
+        );
+      },
+    ) ??
+        false;
+  }
+
 }
 
 class _ReminderEditSheet extends StatefulWidget {
@@ -338,6 +563,119 @@ class _ReminderEditSheetState extends State<_ReminderEditSheet> {
     super.initState();
     // Copy the reminder to avoid immediate state changes in the parent
     tempReminder = widget.reminder;
+  }
+
+  Future<bool> _ensureReminderPermission() async {
+    final service = NotificationService.instance;
+
+    // ------------------------------------------------------------
+    // First check current permission
+    // ------------------------------------------------------------
+
+    final status =
+    await service.checkReminderPermissions();
+
+    if (status == ReminderPermissionStatus.granted) {
+      debugPrint(
+        'Reminder permission already granted.',
+      );
+
+      return true;
+    }
+
+    // ------------------------------------------------------------
+    // Try requesting permission
+    // ------------------------------------------------------------
+
+    debugPrint(
+      'Reminder permission not granted. Requesting...',
+    );
+
+    final granted =
+    await service.ensureReminderPermissions();
+
+    if (granted) {
+      debugPrint(
+        'Reminder permission granted.',
+      );
+
+      return true;
+    }
+
+    // ------------------------------------------------------------
+    // Permission still denied
+    // ------------------------------------------------------------
+
+    if (!mounted) {
+      return false;
+    }
+
+    final shouldOpenSettings =
+    await _showNotificationPermissionDialog(
+      status,
+    );
+
+    if (shouldOpenSettings) {
+      await openAppSettings();
+    }
+
+    return false;
+  }
+
+  Future<bool> _showNotificationPermissionDialog(ReminderPermissionStatus status,) async {
+    final isExactAlarm =
+        status == ReminderPermissionStatus.exactAlarmDenied;
+
+    return await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        String title;
+        String message;
+
+        if (isExactAlarm) {
+          title = "Allow Exact Alarms";
+
+          message =
+          "Exact alarm permission is required to deliver "
+              "your pet reminders at the selected time. "
+              "Please enable it in Settings.";
+        } else {
+          title = "Allow Notifications";
+
+          if (Platform.isIOS) {
+            message =
+            "SafeMyPet needs notification permission to "
+                "send your pet reminders. Please enable "
+                "Notifications, Sounds and Badges in Settings.";
+          } else {
+            message =
+            "SafeMyPet needs notification permission to "
+                "send your pet reminders. Please enable "
+                "notifications in Settings.";
+          }
+        }
+
+        return AlertDialog(
+          title: Text(title),
+          content: Text(message),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.of(dialogContext).pop(false);
+              },
+              child: const Text("Not Now"),
+            ),
+            FilledButton(
+              onPressed: () {
+                Navigator.of(dialogContext).pop(true);
+              },
+              child: const Text("Open Settings"),
+            ),
+          ],
+        );
+      },
+    ) ??
+        false;
   }
 
   @override
@@ -378,8 +716,35 @@ class _ReminderEditSheetState extends State<_ReminderEditSheet> {
             SwitchListTile.adaptive(
               contentPadding: EdgeInsets.zero,
               value: tempReminder.enabled,
-              title: const Text("Enable Reminder", style: TextStyle(fontWeight: FontWeight.w600)),
-              onChanged: (value) => setState(() => tempReminder.enabled = value),
+              title: const Text(
+                "Enable Reminder",
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
+              onChanged: (value) async {
+                // Disable directly.
+                if (!value) {
+                  setState(() {
+                    tempReminder.enabled = false;
+                  });
+
+                  return;
+                }
+
+                // Enabling requires notification permission.
+                final permissionGranted =
+                await _ensureReminderPermission();
+
+                if (!permissionGranted) {
+                  // Keep switch OFF.
+                  return;
+                }
+
+                if (!mounted) return;
+
+                setState(() {
+                  tempReminder.enabled = true;
+                });
+              },
             ),
             const Divider(),
             _buildDropdown(),

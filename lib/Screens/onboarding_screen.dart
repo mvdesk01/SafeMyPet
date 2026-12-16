@@ -17,25 +17,44 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   int currentPage = 0;
   Timer? _autoTimer;
 
+  // @override
+  // void initState() {
+  //   super.initState();
+  //
+  //   // auto-advance but stop at last slide (index 1)
+  //   _autoTimer = Timer.periodic(const Duration(seconds: 2), (timer) {
+  //     if (!mounted) return;
+  //     if (currentPage < 1) {
+  //       currentPage++;
+  //     } else {
+  //       currentPage = 1; // stop at last slide
+  //     }
+  //
+  //     _controller.animateToPage(
+  //       currentPage,
+  //       duration: const Duration(milliseconds: 500),
+  //       curve: Curves.easeInOut,
+  //     );
+  //   });
+  // }
   @override
   void initState() {
     super.initState();
 
-    // auto-advance but stop at last slide (index 1)
-    _autoTimer = Timer.periodic(const Duration(seconds: 2), (timer) {
-      if (!mounted) return;
-      if (currentPage < 1) {
-        currentPage++;
-      } else {
-        currentPage = 1; // stop at last slide
-      }
+    _autoTimer = Timer(
+      const Duration(milliseconds: 1500),
+          () {
+        if (!mounted || !_controller.hasClients) return;
 
-      _controller.animateToPage(
-        currentPage,
-        duration: const Duration(milliseconds: 500),
-        curve: Curves.easeInOut,
-      );
-    });
+        if (currentPage == 0) {
+          _controller.animateToPage(
+            1,
+            duration: const Duration(milliseconds: 400),
+            curve: Curves.easeInOut,
+          );
+        }
+      },
+    );
   }
 
   @override

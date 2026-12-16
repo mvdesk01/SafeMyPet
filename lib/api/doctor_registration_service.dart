@@ -67,7 +67,9 @@ class DoctorRegistrationService {
 
       /// Insert → send image
       /// Update → send ""
-      "Licence": flag == "U" ? "" : licence,
+      //"Licence": flag == "U" ? "" : licence,
+      "Licence": licence,
+
     };
 
     try {
@@ -123,6 +125,8 @@ class DoctorRegistrationService {
     required String devicetoken,
 
     String registrationNo = "",
+    String licence = "",
+
   }) {
     return registerDoctor(
       doctorId: doctorId,

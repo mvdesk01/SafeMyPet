@@ -51,65 +51,152 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
   }
 
 
-  static Future<bool> handleLocationPermission() async {
-    bool serviceEnabled;
-    LocationPermission permission;
+  Future<bool> handleLocationPermission() async {
+    // 1. Check if Location Services / GPS is enabled
+    final serviceEnabled =
+    await Geolocator.isLocationServiceEnabled();
 
-    serviceEnabled = await Geolocator.isLocationServiceEnabled();
     if (!serviceEnabled) {
+      Fluttertoast.showToast(
+        msg: "Please turn on Location Services.",
+      );
       return false;
     }
-    permission = await Geolocator.checkPermission();
+
+    // 2. Check current permission
+    var permission = await Geolocator.checkPermission();
+
+    // 3. If permission is denied, request it
     if (permission == LocationPermission.denied) {
       permission = await Geolocator.requestPermission();
-      if (permission == LocationPermission.denied) {
-        return false;
-      }
     }
-    if (permission == LocationPermission.deniedForever) {
+
+    // 4. User denied the request
+    if (permission == LocationPermission.denied) {
+      Fluttertoast.showToast(
+        msg: "Location permission is required.",
+      );
       return false;
     }
-    return true;
+
+    // 5. Permission can no longer be requested normally
+    if (permission == LocationPermission.deniedForever) {
+      Fluttertoast.showToast(
+        msg: "Please allow location permission from Settings.",
+      );
+      return false;
+    }
+
+    // 6. Permission granted
+    return permission == LocationPermission.whileInUse ||
+        permission == LocationPermission.always;
   }
 
   Future<void> _getCurrentLocation() async {
     final hasPermission = await handleLocationPermission();
+
     if (!hasPermission) {
-      Navigator.of(context).pop();
-      Fluttertoast.showToast(
-        msg: "Allow location permission from settings to use this feature!",
-        toastLength: Toast.LENGTH_SHORT,
-        gravity: ToastGravity.BOTTOM,
-        fontSize: 14.0,
-      );
+      if (mounted) {
+        Navigator.of(context).pop();
+        Fluttertoast.showToast(
+          msg: "Please allow location permission to use this feature.",
+        );
+      }
       return;
     }
+
     setState(() {
       isLoading = true;
     });
-    Position position = await Geolocator.getCurrentPosition(
-      // forceAndroidLocationManager: true,
-      // desiredAccuracy: LocationAccuracy.medium,
-      // timeLimit: Duration(seconds: 10),
-    ).catchError((e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text("Try again"),
-          action: SnackBarAction(label: "retry", onPressed: _getCurrentLocation),
-          duration: Duration(milliseconds: 3000),
+
+    try {
+      final position = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
         ),
       );
-    });
-    setState(() {
-      isLoading = false;
-      _currentLocation = LatLng(position.latitude, position.longitude);
-      _addMarker(_currentLocation!, "Current Location", BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueBlue));
-      _moveCameraToLocation(_currentLocation!);
-    });
-    List<Placemark> placemarks = await placemarkFromCoordinates(position.latitude, position.longitude);
-    Placemark place = placemarks.first;
-    _currentAddress = "${place.street}, ${place.locality}, ${place.country}";
+
+      if (!mounted) return;
+
+      setState(() {
+        isLoading = false;
+
+        _currentLocation = LatLng(
+          position.latitude,
+          position.longitude,
+        );
+
+        _addMarker(
+          _currentLocation!,
+          "Current Location",
+          BitmapDescriptor.defaultMarkerWithHue(
+            BitmapDescriptor.hueBlue,
+          ),
+        );
+      });
+
+      await _moveCameraToLocation(_currentLocation!);
+
+      try {
+        final placemarks = await placemarkFromCoordinates(
+          position.latitude,
+          position.longitude,
+        );
+
+        if (placemarks.isNotEmpty) {
+          final place = placemarks.first;
+
+          if (mounted) {
+            setState(() {
+              _currentAddress =
+              "${place.street}, ${place.locality}, ${place.country}";
+            });
+          }
+        }
+      } catch (e) {
+        debugPrint("Reverse geocoding failed: $e");
+      }
+    } on LocationServiceDisabledException {
+      if (!mounted) return;
+
+      setState(() {
+        isLoading = false;
+      });
+
+      Fluttertoast.showToast(
+        msg: "Please enable location services.",
+      );
+    } on PermissionDeniedException {
+      if (!mounted) return;
+
+      setState(() {
+        isLoading = false;
+      });
+
+      Fluttertoast.showToast(
+        msg: "Location permission is required.",
+      );
+    } catch (e) {
+      debugPrint("getCurrentLocation error: $e");
+
+      if (!mounted) return;
+
+      setState(() {
+        isLoading = false;
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text("Unable to get your current location."),
+          action: SnackBarAction(
+            label: "Retry",
+            onPressed: _getCurrentLocation,
+          ),
+        ),
+      );
+    }
   }
+
 
   Future<void> _selectCurrentLocation() async {
     if (_currentLocation == null) {

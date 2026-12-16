@@ -12,77 +12,7 @@ import '../network_utils.dart';
 import 'internet_provider.dart';
 //again
 
-/*
-class InternetService {
-  static final InternetService _instance = InternetService._internal();
-  factory InternetService() => _instance;
-  InternetService._internal();
 
-  final Connectivity _connectivity = Connectivity();
-  StreamSubscription? _subscription;
-
-  bool _dialogShown = false;
-
-  // void startListening(BuildContext context) {
-  //   _subscription ??=
-  //       _connectivity.onConnectivityChanged.listen((_) async {
-  //         bool hasInternet = await InternetConnectionChecker().hasConnection;
-  //
-  //         if (!hasInternet) {
-  //           _showDialog(context);
-  //         } else {
-  //           _dismissDialog(context);
-  //         }
-  //       });
-  // }
-  void startListening(BuildContext context) {
-    _subscription ??=
-        _connectivity.onConnectivityChanged.listen((_) async {
-          bool hasInternet = await InternetConnectionChecker().hasConnection;
-
-          if (hasInternet) {
-            // 🔥 IMPORTANT: notify splash
-            context.read<InternetProvider>().setInternetStatus(true);
-
-            _dismissDialog(context);
-          } else {
-            // context.read<InternetProvider>().setInternetStatus(false);
-            _showDialog(context);
-          }
-        });
-  }
-
-
-  void _showDialog(BuildContext context) {
-    if (_dialogShown) return;
-    _dialogShown = true;
-
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      showDialog(
-        context: context,
-        barrierDismissible: false,
-        builder: (_) => NoInternetDialog(
-          onOkPressed: () {},
-          isChecking: false,
-        ),
-      ).then((_) => _dialogShown = false);
-    });
-  }
-
-  void _dismissDialog(BuildContext context) {
-    if (!_dialogShown) return;
-    if (Navigator.of(context, rootNavigator: true).canPop()) {
-      Navigator.of(context, rootNavigator: true).pop();
-    }
-    _dialogShown = false;
-  }
-
-  void stopListening() {
-    _subscription?.cancel();
-    _subscription = null;
-  }
-}
-*/
 
 class InternetService {
   static final InternetService _instance = InternetService._internal();
@@ -94,25 +24,9 @@ class InternetService {
   final Connectivity _connectivity = Connectivity();
   StreamSubscription<List<ConnectivityResult>>? _subscription;
   bool _dialogShown = false;
-  bool _isSyncing = false; // ✅ Prevent duplicate syncs
+  bool _isSyncing = false;
+  BuildContext? _dialogContext;// ✅ Prevent duplicate syncs
 
-  // void startListening(BuildContext context) {
-  //   _subscription = _connectivity.onConnectivityChanged.listen((result) async {
-  //     if (result != ConnectivityResult.none) {
-  //       // Small delay to stabilize connection
-  //       await Future.delayed(const Duration(seconds: 2));
-  //       bool hasInternet = await hasInternetAccess();
-  //       if (hasInternet) {
-  //         _dismissDialog(context);
-  //         // await _syncDataOnce(); // ✅ Controlled sync execution
-  //       } else {
-  //         showNoInternetDialog(context);
-  //       }
-  //     } else {
-  //       showNoInternetDialog(context);
-  //     }
-  //   });
-  // }
   void startListening(BuildContext context) {
     if (_subscription != null) return; // prevent duplicates
 
@@ -178,87 +92,125 @@ class InternetService {
     _dialogShown = true;
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!context.mounted) {
+        _dialogShown = false;
+        return;
+      }
+
       showDialog(
         barrierDismissible: false,
         context: context,
-        builder: (dialogContext) =>
-            Dialog(
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(20)),
-              child: Container(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [
-                      Colors.blue.withOpacity(0.1),
-                      Colors.blue.withOpacity(0.4)
-                    ],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.wifi_off, size: 60,
-                        color: Colors.lightBlueAccent),
-                    const SizedBox(height: 20),
-                    const Text(
-                      "No Internet Connection",
-                      style: TextStyle(fontSize: 20,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.lightBlueAccent),
-                    ),
-                    const SizedBox(height: 10),
-                    const Text(
-                      "Please check your connection and try again.",
-                      textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 16, color: Colors.black87),
-                    ),
-                    const SizedBox(height: 20),
-                    ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.lightBlueAccent,
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12)),
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 30, vertical: 10),
-                      ),
-                      onPressed: () async {
-                        bool hasInternet = await hasInternetAccess();
-                        if (hasInternet) {
-                          if (Navigator.of(context).canPop()) {
-                            Navigator.pop(context);
-                          }
-                          await Future.delayed(const Duration(
-                              milliseconds: 500));
-                          // await _syncDataOnce();
-                          //startListening(context);
-                        } else {
-                          showNoInternetDialog(context);
-                        }
-                      },
-                      child: const Text("Retry",
-                          style: TextStyle(color: Colors.white, fontSize: 16)),
-                    ),
+        builder: (dialogContext) {
+          _dialogContext = dialogContext;
+          return Dialog(
+            shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20)),
+            child: Container(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [
+                    Colors.blue.withOpacity(0.1),
+                    Colors.blue.withOpacity(0.4)
                   ],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
                 ),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.wifi_off, size: 60,
+                      color: Colors.lightBlueAccent),
+                  const SizedBox(height: 20),
+                  const Text(
+                    "No Internet Connection",
+                    style: TextStyle(fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.lightBlueAccent),
+                  ),
+                  const SizedBox(height: 10),
+                  const Text(
+                    "Please check your connection and try again.",
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 16, color: Colors.black87),
+                  ),
+                  const SizedBox(height: 20),
+                  ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.lightBlueAccent,
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12)),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 30, vertical: 10),
+                    ),
+                    // onPressed: () async {
+                    //   bool hasInternet = await hasInternetAccess();
+                    //   if (hasInternet) {
+                    //     if (Navigator.of(context).canPop()) {
+                    //       Navigator.pop(context);
+                    //     }
+                    //     await Future.delayed(const Duration(
+                    //         milliseconds: 500));
+                    //     // await _syncDataOnce();
+                    //     //startListening(context);
+                    //   } else {
+                    //     showNoInternetDialog(context);
+                    //   }
+                    // },
+                    onPressed: () async {
+                      bool hasInternet = await hasInternetAccess();
+
+                      if (hasInternet) {
+                        if (dialogContext.mounted) {
+                          Navigator.of(dialogContext).pop();
+                        }
+                      } else {
+                        // Keep the current dialog open.
+                        // Do NOT call showNoInternetDialog() again.
+                        debugPrint("Still no internet connection");
+                      }
+                    },
+                    child: const Text("Retry",
+                        style: TextStyle(color: Colors.white, fontSize: 16)),
+                  ),
+                ],
               ),
             ),
-      ).then((_) => _dialogShown = false);
+          );
+        }
+      ).then((_) {
+        _dialogShown = false;
+        _dialogContext
+        =
+        null;
+      }
+      );
     });
   }
 
+  // void _dismissDialog(BuildContext context) {
+  //   if (!_dialogShown) return;
+  //   _dialogShown = false;
+  //   if (Navigator.of(context, rootNavigator: true).canPop()) {
+  //     Navigator.of(context, rootNavigator: true).pop();
+  //   }
+  // }
   void _dismissDialog(BuildContext context) {
     if (!_dialogShown) return;
-    _dialogShown = false;
-    if (Navigator.of(context, rootNavigator: true).canPop()) {
-      Navigator.of(context, rootNavigator: true).pop();
+
+    if (_dialogContext != null && _dialogContext!.mounted) {
+      Navigator.of(_dialogContext!).pop();
     }
+
+    _dialogContext = null;
+    _dialogShown = false;
   }
 
   void stopListening() {
     _subscription?.cancel();
+    _subscription = null;
+
   }
 }

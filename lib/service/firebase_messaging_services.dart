@@ -5,7 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:pet_alert/session_manager.dart';
 
-/// ✅ REQUIRED: TOP-LEVEL background handler
+/// ✅ REQUIRED: TOP-LEVEL background handler (android/ios call this from outside dart, when the app is closed and message arrived android/ios wakes up tiny, hidden background worker(called headless isolates) just to perform the background task
 @pragma('vm:entry-point')
 Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   await Firebase.initializeApp();
@@ -17,7 +17,7 @@ class FirebaseMessagingServices {
   static final FlutterLocalNotificationsPlugin _localNotifications =
   FlutterLocalNotificationsPlugin();
 
-  // static Future<void> initFCM() async {
+   // static Future<void> initFCM() async {
   //   await _setupLocalNotifications();
   //
   //   // Ask permission
@@ -96,6 +96,7 @@ class FirebaseMessagingServices {
       showLocalNotification(message);
     });
 
+    // It will handle user click redirect to the specific screen, only works when app is pause in background, to open from completely terminated state need to use await FirebaseMessaging.instance.getInitialMessage()
     FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
       print("Notification clicked: ${message.data}");
     });

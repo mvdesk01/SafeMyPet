@@ -43,23 +43,54 @@ class _DoctorProfileScreenState extends State<DoctorProfileScreen> {
       );
 
       if (doctor == null) return;
+      if (!mounted) return;
 
       setState(() {
         _doctorName = doctor["DoctorName"]?.toString();
         _doctorEmail = doctor["EmailID"]?.toString();
-        if ((doctor["Photo"] ?? "").toString().isNotEmpty) {
-          _photoUrl =
-          "${doctor["Photo"]}?t=${DateTime.now().millisecondsSinceEpoch}";        }
 
-        if ((doctor["Licence"] ?? "").toString().isNotEmpty) {
-          _licenceUrl =
-          "${doctor["Licence"]}?t=${DateTime.now().millisecondsSinceEpoch}";        }
+        final photo = doctor["Photo"]?.toString().trim() ?? "";
+
+        final licence = doctor["Licence"]?.toString().trim() ?? "";
+
+        final timestamp = DateTime.now().millisecondsSinceEpoch;
+
+        _photoUrl = photo.isNotEmpty &&
+            photo.toLowerCase() != "null"
+            ? "$photo?t=$timestamp"
+            : null;
+
+        _licenceUrl = licence.isNotEmpty &&
+            licence.toLowerCase() != "null"
+            ? "$licence?t=$timestamp"
+            : null;
+
         _loading = false;
       });
 
       await SessionManager.saveDoctorName(_doctorName ?? "");
     } catch (e) {
       setState(() => _loading = false);//
+    }
+  }
+  Future<void> _openEditProfile() async {
+    if (_doctorEmail == null || _doctorEmail!.isEmpty) {
+      return;
+    }
+
+    final result = await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => DoctorProfileUpdatePage(
+          email: _doctorEmail!,
+        ),
+      ),
+    );
+
+    if (!mounted) return;
+
+    if (result is Map && result["updated"] == true) {
+      await _loadDoctorInfo();
     }
   }
 
@@ -208,20 +239,20 @@ class _DoctorProfileScreenState extends State<DoctorProfileScreen> {
                       )
                     : null,
               ),
-              CircleAvatar(
-                radius: 18,
-                backgroundColor: Colors.blue,
-                child: IconButton(
-                  icon: const Icon(
-                    Icons.camera_alt,
-                    size: 16,
-                    color: Colors.white,
-                  ),
-                  onPressed: () {
-                    /* Logic for changing photo */
-                  },
-                ),
-              ),
+              // CircleAvatar(
+              //   radius: 18,
+              //   backgroundColor: Colors.blue,
+              //   child: IconButton(
+              //     icon: const Icon(
+              //       Icons.camera_alt,
+              //       size: 16,
+              //       color: Colors.white,
+              //     ),
+              //     onPressed: () {
+              //       /* Logic for changing photo */
+              //     },
+              //   ),
+              // ),
             ],
           ),
           const SizedBox(height: 16),
@@ -347,23 +378,54 @@ class _DoctorProfileScreenState extends State<DoctorProfileScreen> {
                   ],
                 ),
               ),
+            )
+          else
+            Column(
+              children: [
+                Text(
+                  "No Licence",
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: isDark
+                        ? Colors.white70
+                        : Colors.black54,
+                  ),
+                ),
+
+                const SizedBox(height: 4),
+
+                Text(
+                  "(Edit Profile to attach licence)",
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: isDark
+                        ? Colors.white54
+                        : Colors.black54,
+                    fontStyle: FontStyle.italic,
+                  ),
+                ),
+              ],
             ),
+
           const SizedBox(height: 20),
           ElevatedButton.icon(
-            onPressed: () async {
-              if (_doctorEmail == null) return;
-              final result = await Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => DoctorProfileUpdatePage(email: _doctorEmail!),
-                ),
-              );
-
-              /// 🔥 ONLY RELOAD IF UPDATE SUCCESS
-              if (result != null && result["updated"] == true) {
-                await _loadDoctorInfo();
-              }
-            },
+            onPressed: _openEditProfile,
+            // onPressed: () async {
+            //   if (_doctorEmail == null) return;
+            //   final result = await Navigator.push(
+            //     context,
+            //     MaterialPageRoute(
+            //       builder: (_) => DoctorProfileUpdatePage(email: _doctorEmail!),
+            //     ),
+            //   );
+            //
+            //   /// 🔥 ONLY RELOAD IF UPDATE SUCCESS
+            //   if (result != null && result["updated"] == true) {
+            //     await _loadDoctorInfo();
+            //   }
+            // },
             icon: const Icon(Icons.edit_note),
             label: const Text("Edit Profile Information"),
             style: ElevatedButton.styleFrom(

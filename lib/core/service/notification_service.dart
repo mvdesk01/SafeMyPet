@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
@@ -5,6 +7,12 @@ import 'package:timezone/data/latest.dart' as tzData;
 import 'package:timezone/timezone.dart' as tz;
 
 import '../../models/reminder_model.dart';
+
+enum ReminderPermissionStatus {
+  granted,
+  notificationDenied,
+  exactAlarmDenied,
+}
 
 class NotificationService {
 
@@ -18,7 +26,11 @@ class NotificationService {
     debugPrint("========== NotificationService.initialize ==========");
 
     const android = AndroidInitializationSettings('@mipmap/logo');
-    const ios = DarwinInitializationSettings();
+    const ios = DarwinInitializationSettings(
+      requestAlertPermission: false,
+      requestBadgePermission: false,
+      requestSoundPermission: false,
+    );
 
     const settings = InitializationSettings(
       android: android,
@@ -45,34 +57,6 @@ class NotificationService {
 
     debugPrint("====================================================");
   }
-
-  // Future<void> scheduleReminder(ReminderModel reminder,) async {
-  //   await cancelReminder(reminder.id);
-  //
-  //   if (!reminder.enabled) return;
-  //
-  //   switch (reminder.repeatType) {
-  //     case RepeatType.daily:
-  //       await _scheduleDaily(reminder);
-  //
-  //       await printPendingNotifications();
-  //       break;
-  //
-  //     case RepeatType.weekly:
-  //       break;
-  //
-  //     case RepeatType.monthly:
-  //       break;
-  //
-  //     case RepeatType.yearly:
-  //       break;
-  //
-  //     case RepeatType.once:
-  //       break;
-  //   }
-  //
-  //   await printPendingNotifications();
-  // }
 
   Future<void> scheduleReminder(ReminderModel reminder,) async {
 
@@ -652,6 +636,7 @@ class NotificationService {
 
     return scheduled;
   }
+
   String _body(ReminderModel reminder) {
 
     switch (reminder.type) {
@@ -680,17 +665,6 @@ class NotificationService {
     }
   }
 
-  // Future<void> _configureTimezone() async {
-  //
-  //   tzData.initializeTimeZones();
-  //
-  //   final timezone =
-  //   await FlutterTimezone.getLocalTimezone();
-  //
-  //   tz.setLocalLocation(
-  //       tz.getLocation(timezone));
-  //
-  // }
   Future<void> _configureTimezone() async {
     debugPrint("Configuring timezone...");
 
@@ -736,22 +710,6 @@ class NotificationService {
     }
   }
 
-  // Future<void> _requestPermission() async {
-  //
-  //   await notifications
-  //       .resolvePlatformSpecificImplementation<
-  //       AndroidFlutterLocalNotificationsPlugin>()
-  //       ?.requestNotificationsPermission();
-  //
-  //   await notifications
-  //       .resolvePlatformSpecificImplementation<
-  //       IOSFlutterLocalNotificationsPlugin>()
-  //       ?.requestPermissions(
-  //     alert: true,
-  //     badge: true,
-  //     sound: true,
-  //   );
-  // }
   Future<void> _requestPermission() async {
     print('========== Notification permissions ==========');
 
@@ -793,5 +751,230 @@ class NotificationService {
     print('iOS notification permission: $iosGranted');
 
     print('==============================================');
+  }
+
+  Future<void> requestReminderPermission() async {
+    debugPrint(
+      '========== REQUEST REMINDER PERMISSION ==========',
+    );
+
+    if (Platform.isIOS) {
+      final ios = notifications
+          .resolvePlatformSpecificImplementation<
+          IOSFlutterLocalNotificationsPlugin>();
+
+      if (ios == null) {
+        debugPrint('iOS notification plugin unavailable.');
+        return;
+      }
+
+      final result = await ios.requestPermissions(
+        alert: true,
+        badge: true,
+        sound: true,
+      );
+
+      debugPrint(
+        'iOS notification permission result: $result',
+      );
+
+      return;
+    }
+
+    if (Platform.isAndroid) {
+      final android = notifications
+          .resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin>();
+
+      final notificationGranted =
+      await android?.requestNotificationsPermission();
+
+      debugPrint(
+        'Android notification permission: $notificationGranted',
+      );
+
+      final exactAlarmAllowed =
+      await android?.canScheduleExactNotifications();
+
+      debugPrint(
+        'Android exact alarm before request: '
+            '$exactAlarmAllowed',
+      );
+
+      if (exactAlarmAllowed != true) {
+        final result =
+        await android?.requestExactAlarmsPermission();
+
+        debugPrint(
+          'Android exact alarm request result: $result',
+        );
+      }
+    }
+
+    debugPrint(
+      '================================================',
+    );
+  }
+
+  Future<bool> ensureReminderPermissions() async {
+    debugPrint(
+      '========== ENSURE REMINDER PERMISSIONS ==========',
+    );
+
+    // ============================================================
+    // iOS
+    // ============================================================
+
+    if (Platform.isIOS) {
+      final ios = notifications
+          .resolvePlatformSpecificImplementation<
+          IOSFlutterLocalNotificationsPlugin>();
+
+      if (ios == null) {
+        return false;
+      }
+
+      var settings = await ios.checkPermissions();
+
+      debugPrint(
+        'iOS notifications enabled: ${settings?.isEnabled}',
+      );
+
+      debugPrint(
+        'iOS alerts enabled: ${settings?.isAlertEnabled}',
+      );
+
+      debugPrint(
+        'iOS sounds enabled: ${settings?.isSoundEnabled}',
+      );
+
+      if (settings?.isEnabled != true) {
+        debugPrint(
+          'iOS notifications not enabled. Requesting...',
+        );
+
+        await ios.requestPermissions(
+          alert: true,
+          badge: true,
+          sound: true,
+        );
+
+        // Check again AFTER requesting.
+        settings = await ios.checkPermissions();
+      }
+
+      final granted = settings?.isEnabled == true;
+
+      debugPrint(
+        'FINAL iOS notification permission: $granted',
+      );
+
+      return granted;
+    }
+
+    // ============================================================
+    // Android
+    // ============================================================
+
+    if (Platform.isAndroid) {
+      final android = notifications
+          .resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin>();
+
+      if (android == null) {
+        return false;
+      }
+
+      var notificationGranted =
+      await android.areNotificationsEnabled();
+
+      debugPrint(
+        'Android notifications enabled: '
+            '$notificationGranted',
+      );
+
+      if (notificationGranted != true) {
+        notificationGranted =
+            await android.requestNotificationsPermission() ??
+                false;
+      }
+
+      if (notificationGranted != true) {
+        debugPrint(
+          'Android notification permission denied.',
+        );
+
+        return false;
+      }
+
+      var exactAlarmAllowed =
+      await android.canScheduleExactNotifications();
+
+      debugPrint(
+        'Android exact alarm allowed: '
+            '$exactAlarmAllowed',
+      );
+
+      if (exactAlarmAllowed != true) {
+        await android.requestExactAlarmsPermission();
+
+        exactAlarmAllowed =
+        await android.canScheduleExactNotifications();
+      }
+
+      final granted =
+          notificationGranted == true &&
+              exactAlarmAllowed == true;
+
+      debugPrint(
+        'FINAL Android reminder permission: $granted',
+      );
+
+      return granted;
+    }
+
+    return false;
+  }
+
+  Future<ReminderPermissionStatus> checkReminderPermissions() async {
+    // iOS
+    final ios = notifications
+        .resolvePlatformSpecificImplementation<
+        IOSFlutterLocalNotificationsPlugin>();
+
+    if (ios != null) {
+      final settings = await ios.checkPermissions();
+
+      if (settings?.isEnabled != true) {
+        return ReminderPermissionStatus.notificationDenied;
+      }
+
+      return ReminderPermissionStatus.granted;
+    }
+
+    // Android
+    final android = notifications
+        .resolvePlatformSpecificImplementation<
+        AndroidFlutterLocalNotificationsPlugin>();
+
+    if (android != null) {
+      final notificationGranted =
+      await android.areNotificationsEnabled();
+
+      if (notificationGranted != true) {
+        return ReminderPermissionStatus.notificationDenied;
+      }
+
+      final exactAlarmAllowed =
+      await android.canScheduleExactNotifications();
+
+      if (exactAlarmAllowed != true) {
+        return ReminderPermissionStatus.exactAlarmDenied;
+      }
+
+      return ReminderPermissionStatus.granted;
+    }
+
+    return ReminderPermissionStatus.notificationDenied;
   }
 }

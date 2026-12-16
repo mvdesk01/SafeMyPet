@@ -41,7 +41,7 @@ class _DoctorProfileUpdatePageState extends State<DoctorProfileUpdatePage>
 
   bool _loading = true;
   bool _submitting = false;
-  bool _isEditing = false;
+  bool _isEditing = true;
 
   File? _petImage;
 
@@ -58,6 +58,10 @@ class _DoctorProfileUpdatePageState extends State<DoctorProfileUpdatePage>
 
   bool _mapExpanded = false;
   bool _locationConfirmed = false;
+  File? _licenceImage;
+  String? _licenceUrl;
+
+  String _registrationNo = "";
 
   String _existingPhoto = "";
 
@@ -180,10 +184,17 @@ class _DoctorProfileUpdatePageState extends State<DoctorProfileUpdatePage>
       }
 
       if ((doctor["Photo"] ?? "").toString().isNotEmpty) {
-        _existingPhoto = doctor["Photo"] ?? "";
         _photoUrl =
-            "${doctor["Photo"]}?t=${DateTime.now().millisecondsSinceEpoch}";
+        "${doctor["Photo"]}?t=${DateTime.now().millisecondsSinceEpoch}";
       }
+      final licence = doctor["Licence"]?.toString().trim() ?? "";
+
+      _licenceUrl = licence.isNotEmpty &&
+          licence.toLowerCase() != "null"
+          ? "$licence?t=${DateTime.now().millisecondsSinceEpoch}"
+          : null;
+
+      _registrationNo = doctor["RegistrationNo"]?.toString() ?? "";
 
       _clinicLat = doctor["Latitude"] != null
           ? double.tryParse(doctor["Latitude"].toString())
@@ -210,8 +221,112 @@ class _DoctorProfileUpdatePageState extends State<DoctorProfileUpdatePage>
   }
 
   // ---------------- IMAGE PICKER ----------------
-  Future<void> pickImage() async {
-    if (!_isEditing) return;
+  // Future<void> pickImage() async {
+  //   if (!_isEditing) return;
+  //
+  //   showModalBottomSheet(
+  //     context: context,
+  //     builder: (_) {
+  //       return SafeArea(
+  //         child: Column(
+  //           mainAxisSize: MainAxisSize.min,
+  //           children: [
+  //             ListTile(
+  //               leading: const Icon(Icons.camera_alt),
+  //               title: const Text("Take Photo"),
+  //               onTap: () {
+  //                 Navigator.pop(context);
+  //                 _getImage(ImageSource.camera);
+  //               },
+  //             ),
+  //
+  //             ListTile(
+  //               leading: const Icon(Icons.photo),
+  //               title: const Text("Choose from Gallery"),
+  //               onTap: () {
+  //                 Navigator.pop(context);
+  //                 _getImage(ImageSource.gallery);
+  //               },
+  //             ),
+  //           ],
+  //         ),
+  //       );
+  //     },
+  //   );
+  // }
+  //
+  // Future<void> _getImage(ImageSource source) async {
+  //   try {
+  //     final picked = await ImagePicker().pickImage(
+  //       source: source,
+  //       imageQuality: 100,
+  //     );
+  //
+  //     if (picked == null) return;
+  //
+  //     File file = File(picked.path);
+  //
+  //     int originalSize = await file.length();
+  //
+  //     print(
+  //       "Original size: "
+  //       "${(originalSize / 1024 / 1024).toStringAsFixed(2)} MB",
+  //     );
+  //
+  //     /// 🔥 ALWAYS RE-ENCODE TO JPG
+  //     final dir = await getTemporaryDirectory();
+  //
+  //     final targetPath =
+  //         "${dir.path}/${DateTime.now().millisecondsSinceEpoch}.jpg";
+  //
+  //     final compressedFile = await FlutterImageCompress.compressAndGetFile(
+  //       file.absolute.path,
+  //       targetPath,
+  //
+  //       /// 🔥 IMPORTANT
+  //       format: CompressFormat.jpeg,
+  //
+  //       /// QUALITY
+  //       quality: 85,
+  //
+  //       /// SAFE SIZE
+  //       minWidth: 1080,
+  //       minHeight: 1080,
+  //     );
+  //
+  //     if (compressedFile == null) {
+  //       Fluttertoast.showToast(msg: "Image processing failed");
+  //       return;
+  //     }
+  //
+  //     file = File(compressedFile.path);
+  //
+  //     int finalSize = await file.length();
+  //
+  //     print(
+  //       "Processed size: "
+  //       "${(finalSize / 1024 / 1024).toStringAsFixed(2)} MB",
+  //     );
+  //
+  //     /// ❌ STILL TOO LARGE
+  //     if (finalSize > 3 * 1024 * 1024) {
+  //       Fluttertoast.showToast(msg: "Image too large");
+  //       return;
+  //     }
+  //
+  //     /// ✅ SAVE IMAGE
+  //     setState(() {
+  //       _petImage = file;
+  //     });
+  //   } catch (e) {
+  //     print("IMAGE PICK ERROR: $e");
+  //
+  //     Fluttertoast.showToast(msg: "Failed to load image");
+  //   }
+  // }
+
+  Future<void> pickImage({bool isLicence = false}) async {
+    if (!_isEditing || _submitting) return;
 
     showModalBottomSheet(
       context: context,
@@ -225,7 +340,11 @@ class _DoctorProfileUpdatePageState extends State<DoctorProfileUpdatePage>
                 title: const Text("Take Photo"),
                 onTap: () {
                   Navigator.pop(context);
-                  _getImage(ImageSource.camera);
+
+                  _getImage(
+                    ImageSource.camera,
+                    isLicence: isLicence,
+                  );
                 },
               ),
 
@@ -234,7 +353,11 @@ class _DoctorProfileUpdatePageState extends State<DoctorProfileUpdatePage>
                 title: const Text("Choose from Gallery"),
                 onTap: () {
                   Navigator.pop(context);
-                  _getImage(ImageSource.gallery);
+
+                  _getImage(
+                    ImageSource.gallery,
+                    isLicence: isLicence,
+                  );
                 },
               ),
             ],
@@ -244,7 +367,7 @@ class _DoctorProfileUpdatePageState extends State<DoctorProfileUpdatePage>
     );
   }
 
-  Future<void> _getImage(ImageSource source) async {
+  Future<void> _getImage(ImageSource source, {bool isLicence = false,}) async {
     try {
       final picked = await ImagePicker().pickImage(
         source: source,
@@ -253,66 +376,235 @@ class _DoctorProfileUpdatePageState extends State<DoctorProfileUpdatePage>
 
       if (picked == null) return;
 
-      File file = File(picked.path);
+      final originalFile = File(picked.path);
+      final originalSize = await originalFile.length();
 
-      int originalSize = await file.length();
+      final imageType = isLicence ? "LICENCE" : "PROFILE";
 
-      print(
-        "Original size: "
-        "${(originalSize / 1024 / 1024).toStringAsFixed(2)} MB",
+      debugPrint(
+        "$imageType Original size: "
+            "${(originalSize / 1024).toStringAsFixed(2)} KB",
       );
 
-      /// 🔥 ALWAYS RE-ENCODE TO JPG
       final dir = await getTemporaryDirectory();
 
-      final targetPath =
-          "${dir.path}/${DateTime.now().millisecondsSinceEpoch}.jpg";
+      // Different compression settings for photo and licence
+      int quality = isLicence ? 60 : 40;
 
-      final compressedFile = await FlutterImageCompress.compressAndGetFile(
-        file.absolute.path,
-        targetPath,
+      final int dimension = isLicence ? 1280 : 640;
 
-        /// 🔥 IMPORTANT
-        format: CompressFormat.jpeg,
+      final int maxSize = isLicence
+          ? 500 * 1024
+          : 200 * 1024;
 
-        /// QUALITY
-        quality: 85,
+      final int minQuality = isLicence ? 40 : 20;
 
-        /// SAFE SIZE
-        minWidth: 1080,
-        minHeight: 1080,
-      );
+      File? file;
+      int finalSize = 0;
 
-      if (compressedFile == null) {
-        Fluttertoast.showToast(msg: "Image processing failed");
+      // Compress until the target size is achieved
+      while (quality >= minQuality) {
+        final targetPath =
+            "${dir.path}/${imageType}_"
+            "${DateTime.now().microsecondsSinceEpoch}.jpg";
+
+        final compressedFile =
+        await FlutterImageCompress.compressAndGetFile(
+          originalFile.absolute.path,
+          targetPath,
+          format: CompressFormat.jpeg,
+          quality: quality,
+          minWidth: dimension,
+          minHeight: dimension,
+          keepExif: false,
+        );
+
+        if (compressedFile == null) {
+          Fluttertoast.showToast(
+            msg: "Image processing failed",
+          );
+          return;
+        }
+
+        final candidate = File(compressedFile.path);
+
+        finalSize = await candidate.length();
+
+        debugPrint(
+          "$imageType Quality: $quality, "
+              "Size: ${(finalSize / 1024).toStringAsFixed(2)} KB",
+        );
+
+        if (finalSize <= maxSize && finalSize > 0) {
+          file = candidate;
+          break;
+        }
+
+        // Remove unsuccessful temporary compressed file
+        await candidate.delete();
+
+        quality -= 10;
+      }
+
+      if (file == null) {
+        Fluttertoast.showToast(
+          msg: isLicence
+              ? "Licence image too large. Please select a smaller image."
+              : "Profile image too large. Please select a smaller image.",
+        );
         return;
       }
 
-      file = File(compressedFile.path);
-
-      int finalSize = await file.length();
-
-      print(
-        "Processed size: "
-        "${(finalSize / 1024 / 1024).toStringAsFixed(2)} MB",
+      debugPrint(
+        "$imageType Final size: "
+            "${(finalSize / 1024).toStringAsFixed(2)} KB",
       );
 
-      /// ❌ STILL TOO LARGE
-      if (finalSize > 3 * 1024 * 1024) {
-        Fluttertoast.showToast(msg: "Image too large");
-        return;
-      }
+      debugPrint(
+        "$imageType Size reduced by: "
+            "${((1 - finalSize / originalSize) * 100).toStringAsFixed(2)}%",
+      );
 
-      /// ✅ SAVE IMAGE
+      if (!mounted || !_isEditing || _submitting) return;
+
       setState(() {
-        _petImage = file;
+        if (isLicence) {
+          _licenceImage = file;
+        } else {
+          _petImage = file;
+        }
       });
-    } catch (e) {
-      print("IMAGE PICK ERROR: $e");
 
-      Fluttertoast.showToast(msg: "Failed to load image");
+    } catch (e) {
+      debugPrint("IMAGE PICK ERROR: $e");
+
+      Fluttertoast.showToast(
+        msg: "Failed to load image",
+      );
     }
   }
+
+  Widget _buildLicenceSection(bool isDark) {
+    final bool hasLicence =
+        _licenceUrl != null && _licenceUrl!.isNotEmpty;
+
+    final bool hasSelectedImage = _licenceImage != null;
+
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: isDark
+            ? Colors.black.withOpacity(0.2)
+            : Colors.white.withOpacity(0.6),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            "Doctor Licence (Optional)",
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
+              color: isDark ? Colors.white : Colors.black87,
+            ),
+          ),
+
+          const SizedBox(height: 12),
+
+          // Newly selected licence
+          if (hasSelectedImage)
+            ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: Image.file(
+                _licenceImage!,
+                width: double.infinity,
+                height: 160,
+                fit: BoxFit.contain,
+              ),
+            )
+
+          // Existing licence
+          else if (hasLicence)
+            ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: Image.network(
+                _licenceUrl!,
+                width: double.infinity,
+                height: 160,
+                fit: BoxFit.contain,
+                loadingBuilder: (context, child, progress) {
+                  if (progress == null) return child;
+
+                  return const SizedBox(
+                    height: 160,
+                    child: Center(
+                      child: CircularProgressIndicator(),
+                    ),
+                  );
+                },
+                errorBuilder: (_, __, ___) {
+                  return const Center(
+                    child: Text("Unable to load licence"),
+                  );
+                },
+              ),
+            )
+
+          // No licence available
+          else
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(vertical: 20),
+              child: Column(
+                children: [
+                  Icon(
+                    Icons.description_outlined,
+                    size: 42,
+                    color: Colors.grey.shade500,
+                  ),
+
+                  const SizedBox(height: 8),
+
+                  Text(
+                    "No Licence",
+                    style: TextStyle(
+                      color: isDark
+                          ? Colors.white70
+                          : Colors.black54,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+          // Upload or change licence only in edit mode
+          if (_isEditing) ...[
+            const SizedBox(height: 12),
+
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: _submitting
+                    ? null
+                    : () => pickImage(isLicence: true),
+                icon: const Icon(Icons.upload_file),
+                label: Text(
+                  hasLicence || hasSelectedImage
+                      ? "Change Licence"
+                      : "Upload Licence",
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+
 
   Future<String> _imageToHex(File image) async {
     final bytes = await image.readAsBytes();
@@ -335,34 +627,110 @@ class _DoctorProfileUpdatePageState extends State<DoctorProfileUpdatePage>
     }
   }
 
+  // Future<void> _submit() async {
+  //   if (!_formKey.currentState!.validate()) return;
+  //   if (_doctorId == null) return;
+  //
+  //   if (_isEditing &&
+  //       (!_locationConfirmed || _clinicLat == null || _clinicLng == null)) {
+  //     Fluttertoast.showToast(msg: "Please select clinic location on map");
+  //     setState(() => _submitting = false);
+  //     return;
+  //   }
+  //
+  //   setState(() => _submitting = true); //
+  //   final devicetoken = await FirebaseMessaging.instance.getToken();
+  //   print("device token doctor update $devicetoken");
+  //   try {
+  //     String photoHex = "";
+  //
+  //     if (_petImage != null) {
+  //       // ✅ New image selected
+  //       photoHex = await _imageToHex(_petImage!);
+  //     } else if (_photoUrl != null && _photoUrl!.isNotEmpty) {
+  //       // ✅ Convert OLD NETWORK IMAGE to HEX
+  //       photoHex = await _networkImageToHex(_photoUrl!);
+  //     } //
+  //     await DoctorRegistrationService().updateDoctor(
+  //       doctorId: _doctorId!,
+  //       doctorName: nameCtrl.text.trim(),
+  //       //
+  //       mobileNo: mobileCtrl.text.trim(),
+  //       email: emailCtrl.text.trim(),
+  //       gender: _gender,
+  //
+  //       clinicAddress: clinicCtrl.text.trim(),
+  //
+  //       zipCode: zipCtrl.text.trim(),
+  //       city: _selectedCity ?? "",
+  //       state: _selectedState ?? "",
+  //
+  //       photo: photoHex,
+  //
+  //       experience: experienceCtrl.text.trim(),
+  //
+  //       password: _existingPassword,
+  //
+  //       latitude: _clinicLat?.toString() ?? "",
+  //       longitude: _clinicLng?.toString() ?? "",
+  //
+  //       phoneNo: phoneCtrl.text.trim() == "N/A" ? "" : phoneCtrl.text.trim(),
+  //
+  //       devicetoken: devicetoken.toString(),
+  //     );
+  //
+  //     // ✅ SUCCESS UX
+  //     Fluttertoast.showToast(msg: "Profile updated successfully");
+  //
+  //     setState(() {
+  //       _isEditing = false;
+  //
+  //       _petImage = null;
+  //     });
+  //     Navigator.pop(context, {"updated": true});
+  //   } catch (e) {
+  //     Fluttertoast.showToast(msg: "Update failed");
+  //   } finally {
+  //     if (mounted) setState(() => _submitting = false);
+  //   }
+  // }
+
   Future<void> _submit() async {
+    if (_submitting || !_isEditing) return;
+
     if (!_formKey.currentState!.validate()) return;
+
     if (_doctorId == null) return;
 
-    if (_isEditing &&
-        (!_locationConfirmed || _clinicLat == null || _clinicLng == null)) {
-      Fluttertoast.showToast(msg: "Please select clinic location on map");
-      setState(() => _submitting = false);
+    if (!_locationConfirmed ||
+        _clinicLat == null ||
+        _clinicLng == null) {
+      Fluttertoast.showToast(
+        msg: "Please select clinic location on map",
+      );
       return;
     }
 
-    setState(() => _submitting = true); //
-    final devicetoken = await FirebaseMessaging.instance.getToken();
-    print("device token doctor update $devicetoken");
-    try {
-      String photoHex = "";
+    setState(() => _submitting = true);
 
-      if (_petImage != null) {
-        // ✅ New image selected
-        photoHex = await _imageToHex(_petImage!);
-      } else if (_photoUrl != null && _photoUrl!.isNotEmpty) {
-        // ✅ Convert OLD NETWORK IMAGE to HEX
-        photoHex = await _networkImageToHex(_photoUrl!);
-      } //
+    try {
+      final devicetoken =
+      await FirebaseMessaging.instance.getToken();
+
+      // Profile photo is optional
+      final String photoHex = _petImage != null
+          ? await _imageToHex(_petImage!)
+          : "";
+
+      // Licence is optional
+      final String licenceHex = _licenceImage != null
+          ? await _imageToHex(_licenceImage!)
+          : "";
+
+      final result =
       await DoctorRegistrationService().updateDoctor(
         doctorId: _doctorId!,
         doctorName: nameCtrl.text.trim(),
-        //
         mobileNo: mobileCtrl.text.trim(),
         email: emailCtrl.text.trim(),
         gender: _gender,
@@ -382,25 +750,70 @@ class _DoctorProfileUpdatePageState extends State<DoctorProfileUpdatePage>
         latitude: _clinicLat?.toString() ?? "",
         longitude: _clinicLng?.toString() ?? "",
 
-        phoneNo: phoneCtrl.text.trim() == "N/A" ? "" : phoneCtrl.text.trim(),
+        phoneNo: phoneCtrl.text.trim() == "N/A"
+            ? ""
+            : phoneCtrl.text.trim(),
 
-        devicetoken: devicetoken.toString(),
+        devicetoken: devicetoken ?? "",
+
+        // Preserve registration number
+        registrationNo: _registrationNo,
+
+        // Send new licence if selected
+        licence: licenceHex,
       );
 
-      // ✅ SUCCESS UX
-      Fluttertoast.showToast(msg: "Profile updated successfully");
+      final out = extractOutputMessage(result);
 
-      setState(() {
-        _isEditing = false;
+      debugPrint("Doctor Update Response: $out");
 
-        _petImage = null;
+      final message = out.trim().toLowerCase();
+
+      if (!message.contains("successfully") ||
+          message.contains("unsuccessful") ||
+          message.contains("not successful")) {
+        Fluttertoast.showToast(
+          msg: out.isNotEmpty ? out : "Update failed",
+        );
+        return;
+      }
+
+      Fluttertoast.showToast(
+        msg: "Profile updated successfully",
+      );
+
+      if (!mounted) return;
+
+      Navigator.pop(context, {
+        "updated": true,
       });
-      Navigator.pop(context, {"updated": true});
+
     } catch (e) {
+      LogFileManager.writeLog("Doctor profile update error: $e");
+
       Fluttertoast.showToast(msg: "Update failed");
+
     } finally {
-      if (mounted) setState(() => _submitting = false);
+      if (mounted) {
+        setState(() => _submitting = false);
+      }
     }
+  }
+  String extractOutputMessage(dynamic response) {
+    if (response == null) return "";
+
+    if (response is List && response.isNotEmpty) {
+      response = response.first;
+    }
+
+    if (response is Map) {
+      return response['OutputResult']?.toString() ??
+          response['OutPutResult']?.toString() ??
+          response['OutMsg']?.toString() ??
+          "";
+    }
+
+    return response.toString();
   }
 
   Widget _shimmerBox({
@@ -1190,7 +1603,7 @@ class _DoctorProfileUpdatePageState extends State<DoctorProfileUpdatePage>
                                             decimal: true,
                                           ),
                                     ),
-
+                                    _buildLicenceSection(isDark),
                                     if (_isEditing)
                                       SizedBox(
                                         width: double.infinity,

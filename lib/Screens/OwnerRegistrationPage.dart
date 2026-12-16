@@ -743,10 +743,10 @@ Fluttertoast.showToast(msg: 'State & City auto-detected from PIN');
 
     // ---------- DOCTOR ----------
     if (_selectedRole == "DOCTOR") {
-      if (_profileImage == null) {
-        _showToast("Please upload profile photo");
-        return false;
-      }
+      // if (_profileImage == null) {
+      //   _showToast("Please upload profile photo");
+      //   return false;
+      // }
 
       if (_experienceController.text.trim().isEmpty) {
         _showToast("Please enter experience");
@@ -914,21 +914,25 @@ Fluttertoast.showToast(msg: 'State & City auto-detected from PIN');
           return;
         }
 
-        if (_profileImage == null) {
-
-          _showToast(
-              "Please upload profile photo");
-
-          setState(
-                  () => _isSubmitting = false);
-
-          return;
-        }
+        // if (_profileImage == null) {
+        //
+        //   _showToast(
+        //       "Please upload profile photo");
+        //
+        //   setState(
+        //           () => _isSubmitting = false);
+        //
+        //   return;
+        // }
 
         /// 🔥 PROFILE IMAGE HEX
-        photoHex =
-        await _imageToHex(_profileImage!);
+        // photoHex =
+        // await _imageToHex(_profileImage!);
+        String photoHex = "";
 
+        if (_profileImage != null) {
+          photoHex = await _imageToHex(_profileImage!) ?? "";
+        }
         final mobile =
         _mobileController.text.trim();
 
@@ -941,7 +945,7 @@ Fluttertoast.showToast(msg: 'State & City auto-detected from PIN');
         if (_licenceImage != null) {
 
           licenceHex =
-          await _imageToHex(_licenceImage!);
+          await _imageToHex(_licenceImage!) ?? "";
         }
 
         final result =
@@ -1507,36 +1511,6 @@ Fluttertoast.showToast(msg: 'State & City auto-detected from PIN');
           iconC,
           hintC,
         ),
-
-        // ✅ FIXED: Country is String
-        _pickerDisabled(
-          "Country",
-          _selectedCountry,   // String
-          inputFill,
-          iconC,
-          hintC,
-        ),
-
-        // ✅ FIXED: State is String?
-        _picker(
-          "State",
-          _selectedState,
-          pickState,
-          inputFill,
-          iconC,
-          hintC,
-        ),
-
-        // ✅ FIXED: City is String?
-        _picker(
-          "City",
-          _selectedCity,
-          pickCity,
-          inputFill,
-          iconC,
-          hintC,
-        ),
-
         _input(
           "Pin Code",
           Icons.confirmation_num,
@@ -1547,6 +1521,33 @@ Fluttertoast.showToast(msg: 'State & City auto-detected from PIN');
           iconC: iconC,
           hintC: hintC,
         ),
+        _picker(
+          "City",
+          _selectedCity,
+          pickCity,
+          inputFill,
+          iconC,
+          hintC,
+        ),
+        _picker(
+          "State",
+          _selectedState,
+          pickState,
+          inputFill,
+          iconC,
+          hintC,
+        ),
+
+        // ✅ FIXED: Country is String
+        _pickerDisabled(
+          "Country",
+          _selectedCountry,   // String
+          inputFill,
+          iconC,
+          hintC,
+        ),
+
+
 
         _input(
           "Phone Number",
